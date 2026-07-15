@@ -1,0 +1,19 @@
+# Safety net — never commit raw secrets even if copied in by accident.
+.env
+**/.env
+!.env.overrides.example
+auth.json
+**/auth.json
+*.credentials.json
+credentials*.json
+*.db
+*.db-shm
+*.db-wal
+*.log
+*.key
+*.pem
+id_rsa*
+id_ed25519*
+
+# Not this repo's job
+hermes-agent/
