@@ -155,6 +155,7 @@ terminal(command="gh pr comment 86 --body '<review>'", workdir="~/project")
 2. **Git repo preferred** — run real coding/review work inside a git directory. For non-repo smoke tests, use `codex exec --skip-git-repo-check`.
 3. **Use `exec` for one-shots** — `codex exec "prompt"` runs and exits cleanly
 4. **Use explicit sandbox modes** — `-s read-only` for reviewers, `-s workspace-write` for builders, and `-s danger-full-access` only when an external sandbox is the safety boundary.
-5. **Background for long tasks** — use `background=true` and monitor with `process` tool
-6. **Don't interfere** — monitor with `poll`/`log`, be patient with long-running tasks
-7. **Parallel is fine** — run multiple Codex processes at once for batch work
+5. **After a read-only reviewer mutates a live branch, stop using that live checkout for Codex.** Save the intended diff, reset/recreate the real branch from its base, and rerun Codex in an isolated local clone/worktree with `--ephemeral` plus the same packet. Treat the mutation as a blocker until fresh Git status proves the live branch is clean again.
+6. **Background for long tasks** — use `background=true` and monitor with `process` tool
+7. **Don't interfere** — monitor with `poll`/`log`, be patient with long-running tasks
+8. **Parallel is fine** — run multiple Codex processes at once for batch work

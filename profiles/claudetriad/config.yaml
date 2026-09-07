@@ -2,12 +2,9 @@ model:
   default: gpt-5.5
   provider: openai-codex
   base_url: ''
-providers: {}
 fallback_providers: []
-credential_pool_strategies: {}
 toolsets:
   - hermes-cli
-max_concurrent_sessions: null
 max_live_sessions: 16
 agent:
   max_turns: 60
@@ -79,7 +76,6 @@ terminal:
   auto_source_bashrc: true
   docker_image: nikolaik/python-nodejs:python3.11-nodejs20
   docker_forward_env: []
-  docker_env: {}
   singularity_image: docker://nikolaik/python-nodejs:python3.11-nodejs20
   modal_image: nikolaik/python-nodejs:python3.11-nodejs20
   daytona_image: nikolaik/python-nodejs:python3.11-nodejs20
@@ -98,6 +94,7 @@ web:
   search_backend: ''
   extract_backend: ''
 browser:
+  backend: browser-use
   inactivity_timeout: 120
   command_timeout: 30
   record_sessions: false
@@ -121,9 +118,8 @@ checkpoints:
   max_file_size_mb: 10
   auto_prune: true
   retention_days: 7
-  delete_orphans: true
   min_interval_hours: 24
-context_file_max_chars: null
+  delete_orphans: true
 file_read_max_chars: 100000
 mcp_discovery_timeout: 1.5
 tool_output:
@@ -148,21 +144,9 @@ compression:
   protect_last_n: 20
   hygiene_hard_message_limit: 5000
   protect_first_n: 3
-  abort_on_summary_failure: false
+  abort_on_summary_failure: true
   codex_gpt55_autoraise: true
   in_place: true
-kanban:
-  dispatch_in_gateway: true
-  dispatch_interval_seconds: 60
-  failure_limit: 2
-  worker_log_rotate_bytes: 2097152
-  worker_log_backup_count: 1
-  orchestrator_profile: ''
-  default_assignee: ''
-  max_in_progress_per_profile: null
-  auto_decompose: true
-  auto_decompose_per_tick: 3
-  dispatch_stale_timeout_seconds: 14400
 prompt_caching:
   cache_ttl: 5m
 openrouter:
@@ -187,7 +171,6 @@ auxiliary:
     base_url: ''
     api_key: ''
     timeout: 120
-    extra_body: {}
     download_timeout: 30
   web_extract:
     provider: auto
@@ -195,51 +178,39 @@ auxiliary:
     base_url: ''
     api_key: ''
     timeout: 360
-    extra_body: {}
   compression:
     provider: openai-codex
     model: gpt-5.5
     base_url: ''
     api_key: ''
-    # 2026-07-13: 120→600. This ACTIVE profile config (not root config.yaml)
-    # had timeout 120 → floored to 300s → large-context compaction couldn't
-    # finish → death-spiral. 600 clears the floor. fallback_chain added so a
-    # slow/failed codex compaction fails over to Claude Max (OAuth, subscription
-    # -only) instead of exhausting. These existed in root config but NOT here —
-    # that gap was the real bug (concurrency was already 10, never 40).
     timeout: 600
     fallback_chain:
-    - provider: anthropic
-      model: claude-haiku-4-5
-    extra_body: {}
+      - provider: anthropic
+        model: claude-haiku-4-5
   skills_hub:
     provider: auto
     model: ''
     base_url: ''
     api_key: ''
     timeout: 30
-    extra_body: {}
   approval:
     provider: auto
     model: ''
     base_url: ''
     api_key: ''
     timeout: 30
-    extra_body: {}
   mcp:
     provider: auto
     model: ''
     base_url: ''
     api_key: ''
     timeout: 30
-    extra_body: {}
   title_generation:
     provider: auto
     model: ''
     base_url: ''
     api_key: ''
     timeout: 30
-    extra_body: {}
     language: ''
   tts_audio_tags:
     provider: auto
@@ -247,63 +218,54 @@ auxiliary:
     base_url: ''
     api_key: ''
     timeout: 30
-    extra_body: {}
   triage_specifier:
     provider: auto
     model: ''
     base_url: ''
     api_key: ''
     timeout: 120
-    extra_body: {}
   kanban_decomposer:
     provider: auto
     model: ''
     base_url: ''
     api_key: ''
     timeout: 180
-    extra_body: {}
   profile_describer:
     provider: auto
     model: ''
     base_url: ''
     api_key: ''
     timeout: 60
-    extra_body: {}
   curator:
     provider: auto
     model: ''
     base_url: ''
     api_key: ''
     timeout: 600
-    extra_body: {}
   monitor:
     provider: auto
     model: ''
     base_url: ''
     api_key: ''
     timeout: 60
-    extra_body: {}
   background_review:
     provider: auto
     model: ''
     base_url: ''
     api_key: ''
     timeout: 120
-    extra_body: {}
   moa_reference:
     provider: auto
     model: ''
     base_url: ''
     api_key: ''
     timeout: 600
-    extra_body: {}
   moa_aggregator:
     provider: auto
     model: ''
     base_url: ''
     api_key: ''
     timeout: 600
-    extra_body: {}
 display:
   compact: false
   personality: ''
@@ -321,6 +283,7 @@ display:
   show_reasoning: false
   reasoning_full: false
   memory_notifications: 'on'
+  background_process_notifications: all
   streaming: true
   timestamps: false
   final_response_markdown: strip
@@ -341,7 +304,6 @@ display:
     last_lines: 2
   interim_assistant_messages: true
   tool_progress_command: false
-  tool_progress_overrides: {}
   tool_preview_length: 0
   tool_progress_grouping: accumulate
   reasoning_style: code
@@ -368,20 +330,11 @@ display:
   cleanup_progress: false
   long_running_notifications: true
   busy_ack_detail: true
-  background_process_notifications: all
-desktop:
-  backend_isolation: profile
-  backend_pool:
-    max_profile_backends: 3
-    max_session_backends_per_profile: 10
-    spawn_concurrency: 10
-    idle_ms: 600000
-    keepalive_fresh_ms: 90000
-    health_timeout_ms: 2500
-    startup_timeout_ms: 90000
-    auto_reap_orphans: true
 dashboard:
   theme: default
+  turn_isolation: true
+  compute_host_heartbeat_secs: 15
+  compute_host_respawn_max: 3
   show_token_analytics: false
   oauth:
     client_id: ''
@@ -488,10 +441,10 @@ delegation:
   child_timeout_seconds: 0
   reasoning_effort: ''
   max_concurrent_children: 3
-  max_async_children: 3
   max_spawn_depth: 1
   orchestrator_enabled: true
   subagent_auto_approve: false
+  max_async_children: 3
 prefill_messages_file: ''
 goals:
   max_turns: 20
@@ -508,10 +461,10 @@ moa:
       aggregator:
         provider: openrouter
         model: anthropic/claude-opus-4.8
-      reference_temperature: 0.6
-      aggregator_temperature: 0.4
       max_tokens: 4096
       enabled: true
+      reference_temperature: 0.6
+      aggregator_temperature: 0.4
     Magi Standard Review:
       enabled: true
       reference_models:
@@ -540,6 +493,8 @@ skills:
   inline_shell_timeout: 10
   guard_agent_created: false
   write_approval: false
+  disabled:
+    - teams-meeting-pipeline
   creation_nudge_interval: 15
 curator:
   enabled: true
@@ -552,13 +507,11 @@ curator:
   backup:
     enabled: true
     keep: 5
-honcho: {}
 timezone: ''
 slack:
   require_mention: true
   free_response_channels: ''
   allowed_channels: ''
-  channel_prompts: {}
 discord:
   require_mention: true
   free_response_channels: ''
@@ -568,7 +521,6 @@ discord:
   history_backfill: true
   history_backfill_limit: 50
   reactions: true
-  channel_prompts: {}
   dm_role_auth_guild: ''
   server_actions: ''
   allow_any_attachment: false
@@ -587,10 +539,8 @@ discord:
       - Checking on that now.
       - Give me a sec.
       - On it.
-whatsapp: {}
 telegram:
   reactions: false
-  channel_prompts: {}
   allowed_chats: ''
   extra:
     rich_messages: false
@@ -599,7 +549,6 @@ mattermost:
   require_mention: true
   free_response_channels: ''
   allowed_channels: ''
-  channel_prompts: {}
 matrix:
   require_mention: true
   free_response_rooms: ''
@@ -611,11 +560,7 @@ approvals:
   mcp_reload_confirm: true
   destructive_slash_confirm: true
 command_allowlist: []
-quick_commands: {}
-platform_hints: {}
-hooks: {}
 hooks_auto_accept: false
-personalities: {}
 security:
   allow_private_urls: false
   redact_secrets: true
@@ -638,8 +583,18 @@ cron:
     nas_jwks_url: ''
   wrap_response: true
   mirror_delivery: false
-  max_parallel_jobs: null
   output_retention: 50
+kanban:
+  dispatch_in_gateway: true
+  dispatch_interval_seconds: 60
+  failure_limit: 2
+  worker_log_rotate_bytes: 2097152
+  worker_log_backup_count: 1
+  orchestrator_profile: ''
+  default_assignee: ''
+  auto_decompose: true
+  auto_decompose_per_tick: 3
+  dispatch_stale_timeout_seconds: 14400
 code_execution:
   mode: project
   timeout: 300
@@ -658,7 +613,6 @@ model_catalog:
   enabled: true
   url: https://hermes-agent.nousresearch.com/docs/api/model-catalog.json
   ttl_hours: 1
-  providers: {}
 network:
   force_ipv4: false
 gateway:
@@ -687,7 +641,6 @@ sessions:
   min_interval_hours: 24
   write_json_snapshots: false
 onboarding:
-  seen: {}
   profile_build: ask
 updates:
   pre_update_backup: false
@@ -698,7 +651,6 @@ lsp:
   wait_mode: document
   wait_timeout: 5
   install_strategy: auto
-  servers: {}
 x_search:
   model: grok-4.20-reasoning
   timeout_seconds: 180
@@ -717,6 +669,18 @@ paste_collapse_threshold_fallback: 5
 paste_collapse_char_threshold: 2000
 computer_use:
   cua_telemetry: false
+  backend: cua
+desktop:
+  backend_isolation: profile
+  backend_pool:
+    max_profile_backends: 3
+    max_session_backends_per_profile: 10
+    spawn_concurrency: 10
+    idle_ms: 600000
+    keepalive_fresh_ms: 90000
+    health_timeout_ms: 2500
+    startup_timeout_ms: 90000
+    auto_reap_orphans: true
 _config_version: 31
 session_reset:
   mode: both
@@ -725,6 +689,7 @@ session_reset:
 group_sessions_per_user: true
 platform_toolsets:
   cli:
+    - bfl
     - browser
     - clarify
     - code_execution
@@ -778,6 +743,7 @@ mcp_servers:
       include:
         - get_card
         - search_cards
+        - create_card
         - list_children
         - get_tags
         - search_by_tags
@@ -789,10 +755,10 @@ mcp_servers:
         - get_revision
         - health_check
         - run_query
+        - get_file_url
         - find_in_card
         - get_card_outline
         - get_card_stats
-        - get_file_url
       prompts: false
       resources: false
   hyperon-wiki:
@@ -835,6 +801,75 @@ mcp_servers:
       - --project-path
       - E:/GitHub/Magi-AGI/LedgeBoardGame/LedgeBoardGame/Assets
     enabled: true
+  unity-ledgetcg:
+    command: C:/Users/Lake/.unity/relay/relay_win.exe
+    args:
+      - --mcp
+      - --project-path
+      - E:/GitHub/Magi-AGI/LedgeTCG/LedgeTCG/Assets
+    enabled: true
+  hyperon-wiki-local:
+    url: http://127.0.0.1:3102/mcp
+    connect_timeout: 315
+    enabled: true
+    auth: oauth
+  hyperon-wiki-local-oauth:
+    url: http://127.0.0.1:3102/mcp
+    auth: oauth
+    connect_timeout: 315
+    enabled: false
 known_plugin_toolsets:
   cli:
+    - a2a
     - spotify
+known_builtin_toolsets:
+  cli:
+    - bfl
+    - browser
+    - clarify
+    - code_execution
+    - computer_use
+    - context_engine
+    - cronjob
+    - delegation
+    - discord
+    - discord_admin
+    - file
+    - homeassistant
+    - image_gen
+    - memory
+    - session_search
+    - skills
+    - spotify
+    - stt
+    - terminal
+    - todo
+    - tts
+    - video
+    - video_gen
+    - vision
+    - web
+    - x_search
+    - yuanbao
+
+# ── Fallback Model ────────────────────────────────────────────────────
+# Automatic provider failover when primary is unavailable.
+# Uncomment and configure to enable. Triggers on rate limits (429),
+# overload (529), service errors (503), or connection failures.
+#
+# Supported providers:
+#   openrouter   (OPENROUTER_API_KEY)  — routes to any model
+#   openai-codex (OAuth — hermes auth) — OpenAI Codex
+#   nous         (OAuth — hermes auth) — Nous Portal
+#   zai          (ZAI_API_KEY)         — Z.AI / GLM
+#   kimi-coding  (KIMI_API_KEY)        — Kimi / Moonshot
+#   kimi-coding-cn (KIMI_CN_API_KEY)   — Kimi / Moonshot (China)
+#   minimax      (MINIMAX_API_KEY)     — MiniMax
+#   minimax-cn   (MINIMAX_CN_API_KEY)  — MiniMax (China)
+#   bedrock      (AWS IAM / boto3)     — AWS Bedrock (Converse API)
+#
+# For custom OpenAI-compatible endpoints, add base_url and key_env.
+#
+# fallback_model:
+#   provider: openrouter
+#   model: anthropic/claude-sonnet-4

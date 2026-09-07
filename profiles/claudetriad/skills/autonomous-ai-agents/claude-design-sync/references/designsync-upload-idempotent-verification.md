@@ -12,6 +12,8 @@ Use this when uploading design handoff artifacts into a Claude Design project an
    - if the prefix is partial or has extras, stop as `blocked_existing_paths` unless the user explicitly approves a repair plan.
 5. If `write_files` rejects a `.patch` or diff artifact because it inferred `text/x-patch`, retry with that file treated as `text/plain`, then verify the full prefix.
 6. Preserve provenance: note whether the final pass wrote files or was an idempotent no-op verification after an earlier successful write.
+7. If print-mode `finalize_plan` returns only a plan preview / permission-layer rejection and **no `planId`**, treat it as no write, not as success. Verify the prefix read-only after the failed attempt. If the user has explicitly approved the exact upload scope in chat and the prefix is still empty, retry from the same Claude Code/DesignSync session using the established permission-bypass/reissue pattern; re-check the prefix immediately before writing. Record whether the retry actually required bypass or merely succeeded as a reissued request.
+8. After any successful retry, run a fresh read-only verification in a separate/new session when practical: exact expected files present, forbidden/excluded files absent, no extras, no deletes, and no `finalize_plan`/`write_files` during verification.
 
 ## Review-packet wording
 

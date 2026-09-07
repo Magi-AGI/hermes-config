@@ -764,4 +764,5 @@ Use `/context` in interactive mode to see a colored grid of context usage. Key t
 7. **Clean up tmux sessions** — kill them when done to avoid resource leaks
 8. **Report results to user according to lane ownership** — outside triad mode, summarize what Claude did and what changed; inside the `claudetriad`/persistent-triad workflow, ask Claude Code to write the substantive Lake-facing response and relay it verbatim, adding only mechanical Hermes transport/verification notes
 9. **Don't kill slow sessions** — Claude may be doing multi-step work; check progress instead
-10. **Use `--allowedTools`** — restrict capabilities to what the task actually needs
+3. **Use `--allowedTools`** — restrict capabilities to what the task actually needs
+4. **Quote prompts safely in Bash/Git Bash** — backticks inside a double-quoted `claude -p "..."` prompt are executed by the shell as command substitution before Claude sees them (e.g. Markdown code spans like `` `+proposal` `` become attempted commands). For prompts containing backticks, `$`, or complex Markdown, write the prompt to a file and ask Claude to read that file, or use single-quoted/printf-safe shell quoting.

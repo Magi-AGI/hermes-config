@@ -33,11 +33,15 @@ fi
 
 echo "Redacting credentials in config.yaml files ..."
 find "$REPO" -name config.yaml -exec sed -i -E 's/(MCP_PASSWORD:[[:space:]]*)\S.*/\1${MCP_PASSWORD}/' {} +
-find "$REPO" -name config.yaml -exec sed -i -E "s/((^|[[:space:]])(password|passwd|token|secret|api_key|apikey|access_key|client_secret)[[:space:]]*:[[:space:]]*)(['\"]?)[^'\"[:space:]#][^#]*/\1\4\${REDACTED}/I" {} +
-find "$REPO" -name config.yaml -exec sed -i -E 's/(sk-[A-Za-z0-9_-]{6,}|eyJ[A-Za-z0-9._-]{10,}|gh[pousr]_[A-Za-z0-9]{10,}|AKIA[A-Z0-9]{10,}|AQ\.[A-Za-z0-9_-]{10,})/<REDACTED>/g' {} +
+# The key-name group allows a trailing [a-z_]* so suffixed variants (password_hash,
+# secret_key, token_expiry, etc.) redact too — a bare "password_hash:" previously slipped
+# through un-redacted (a scrypt hash leaked into a prior sync) because the old pattern
+# required the key to be exactly "password" up to the colon, not a prefix of it.
+find "$REPO" -name config.yaml -exec sed -i -E "s/((^|[[:space:]])(password|passwd|token|secret|api_key|apikey|access_key|client_secret)[a-z_]*[[:space:]]*:[[:space:]]*)(['\"]?)[^'\"[:space:]#][^#]*/\1\4\${REDACTED}/I" {} +
+find "$REPO" -name config.yaml -exec sed -i -E 's/(sk-[A-Za-z0-9_-]{6,}|eyJ[A-Za-z0-9._-]{10,}|gh[pousr]_[A-Za-z0-9]{10,}|AKIA[A-Z0-9]{10,}|AQ\.[A-Za-z0-9_-]{10,}|scrypt\$[0-9]+\$[0-9]+\$[0-9]+\$[A-Za-z0-9+\/=]+\$[A-Za-z0-9+\/=]+)/<REDACTED>/g' {} +
 
 echo "Verifying no real secrets survived ..."
-leak="$(grep -rinE "magi-agi4President|sk-ant-[A-Za-z0-9]{18}|ghp_[A-Za-z0-9]{30}|gho_[A-Za-z0-9]{30}|AKIA[A-Z0-9]{12}|AQ\.[A-Za-z0-9_-]{18}|eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}" "$REPO" 2>/dev/null | grep -viE 'xxxx|<REDACTED>|\$\{|example' || true)"
+leak="$(grep -rinE "magi-agi4President|sk-ant-[A-Za-z0-9]{18}|ghp_[A-Za-z0-9]{30}|gho_[A-Za-z0-9]{30}|AKIA[A-Z0-9]{12}|AQ\.[A-Za-z0-9_-]{18}|eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}|scrypt\\\$[0-9]+\\\$[0-9]+\\\$[0-9]+\\\$" "$REPO" 2>/dev/null | grep -viE 'xxxx|<REDACTED>|\$\{|example' || true)"
 if [ -n "$leak" ]; then
   echo "!! POSSIBLE SECRET SURVIVED — review before committing:" >&2
   echo "$leak" >&2
