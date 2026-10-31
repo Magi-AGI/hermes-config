@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Antigravity (agy) OAuth worker for Hermes — current Gemini reviewer lane transport.
 # Uses the local Antigravity CLI OAuth/keyring account, not GOOGLE_API_KEY/GEMINI_API_KEY.
-# Verified against agy 1.1.1 (C:/Users/Lake/AppData/Local/agy/bin/agy).
+# Verified against agy 1.1.1 (C:/Users/<user>/AppData/Local/agy/bin/agy).
 #
 # Usage:
 #   antigravity-agy-worker.sh [workdir] 'task text'

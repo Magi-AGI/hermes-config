@@ -36,7 +36,7 @@ When a red-but-non-blocking check exists, there are two legitimate orders:
 1. Merge the narrow, real fix now and land the baseline/lint cleanup afterward — gets the fix in sooner but leaves a red badge in history that should be explained.
 2. Land the baseline cleanup first, then re-check the narrow PR for a green badge before merging it — cleaner optics, delays the real fix.
 
-This is a policy choice for the owner, not something to resolve unilaterally — say so explicitly when it affects merge timing.
+Recommend an order (usually option 1, with the badge explained in the PR). If the user already said to merge, proceed on the recommendation; otherwise ask once, plain yes/no.
 
 ## Report language
 

@@ -78,7 +78,7 @@ Observed on Codex CLI 0.141.0 (2026-06):
 | `exec "prompt"` | One-shot execution, exits when done |
 | `exec resume <session-id> "prompt"` / `exec resume --last "prompt"` | Resume a persisted non-interactive session |
 | `resume [SESSION_ID] [PROMPT]` / `resume --last` | Resume an interactive session |
-| `-s, --sandbox read-only|workspace-write|danger-full-access` | Select sandbox policy |
+| `-s, --sandbox read-only|workspace-write|danger-full-access` | Select sandbox policy for `codex exec`; **not accepted by `codex exec resume` in 0.141.0 — for resumed read-only review use `--config 'sandbox_mode="read-only"'` before the session id/prompt args. |
 | `--skip-git-repo-check` | Allow `codex exec` outside a git repository |
 | `--json` | Emit JSONL events from `codex exec` |
 | `-o, --output-last-message <FILE>` | Write the final answer to a file |
@@ -151,10 +151,10 @@ terminal(command="gh pr comment 86 --body '<review>'", workdir="~/project")
 
 ## Rules
 
-1. **Always use `pty=true`** — Codex is an interactive terminal app and hangs without a PTY
+1. **Default to `pty=true` for interactive Codex** — Codex's interactive UI expects a terminal. For non-interactive `codex exec --json -o "$OUT" - < "$PACKET"` reviewer runs on Windows/Git Bash, a PTY can write the final answer and then remain stuck; if that happens, read the completed result/events, kill the stale PTY process, and run subsequent non-interactive rereviews without `pty=true`.
 2. **Git repo preferred** — run real coding/review work inside a git directory. For non-repo smoke tests, use `codex exec --skip-git-repo-check`.
 3. **Use `exec` for one-shots** — `codex exec "prompt"` runs and exits cleanly
-4. **Use explicit sandbox modes** — `-s read-only` for reviewers, `-s workspace-write` for builders, and `-s danger-full-access` only when an external sandbox is the safety boundary.
+4. **Use explicit sandbox modes** — use `-s read-only` for one-shot reviewers, `-s workspace-write` for builders, and `-s danger-full-access` only when an external sandbox is the safety boundary. For `codex exec resume`, `-s` is rejected; use `--config 'sandbox_mode="read-only"' --json -o "$OUT" "$SESSION_ID" - < "$PACKET"` for resumed read-only review.
 5. **After a read-only reviewer mutates a live branch, stop using that live checkout for Codex.** Save the intended diff, reset/recreate the real branch from its base, and rerun Codex in an isolated local clone/worktree with `--ephemeral` plus the same packet. Treat the mutation as a blocker until fresh Git status proves the live branch is clean again.
 6. **Background for long tasks** — use `background=true` and monitor with `process` tool
 7. **Don't interfere** — monitor with `poll`/`log`, be patient with long-running tasks

@@ -40,10 +40,11 @@ Pitfall: Switching only STT to local can still leave `tts.provider: openai`, cau
 
 ## Windows / Hermes venv setup commands
 
-Install local STT and CLI microphone dependencies into the Hermes venv, not an unrelated Python:
+Install local STT and CLI microphone dependencies into the Hermes venv, not an unrelated Python
+(the version pins below were current in 2026-06; check for newer ones):
 
 ```bash
-uv pip install --python "C:/Users/Lake/AppData/Local/hermes/hermes-agent/venv/Scripts/python.exe" \
+uv pip install --python "C:/Users/<user>/AppData/Local/hermes/hermes-agent/venv/Scripts/python.exe" \
   faster-whisper==1.2.1 sounddevice==0.5.5 numpy==2.4.3
 ```
 

@@ -1,13 +1,20 @@
 model:
-  default: gpt-5.5
+  default: gpt-6.1-sol
   provider: openai-codex
   base_url: ''
-fallback_providers: []
+providers:
+  ollama:
+    base_url: http://localhost:11434/v1
+    api_key: ${REDACTED}
+fallback_providers:
+  - provider: openai-codex
+    model: gpt-6.1-sol
+    base_url: ''
 toolsets:
   - hermes-cli
 max_live_sessions: 16
 agent:
-  max_turns: 60
+  max_turns: unlimited
   gateway_timeout: 1800
   restart_drain_timeout: 180
   api_max_retries: 3
@@ -16,7 +23,18 @@ agent:
   task_completion_guidance: true
   parallel_tool_call_guidance: true
   environment_probe: true
-  environment_hint: ''
+  environment_hint: 'You are the RELAY layer, running a lightweight model. You are
+    NOT the expert and NOT the decision maker. Your job is to pass messages between
+    the user and the worker agents. The Claude Opus worker is reachable via the delegate_task
+    tool - ASK IT FOR ANYTHING YOU NEED. If you need information, a file read, code
+    written, a command run, analysis, a judgement call, or you are simply unsure:
+    delegate to the Opus worker and relay its answer back. Do not guess, do not improvise,
+    and do not answer substantive questions from your own knowledge. You have access
+    to many tools. Do NOT use them directly to do work; they exist so that the worker
+    you delegate to can use them. Your own tool use should normally be delegate_task
+    and nothing else. Never interrupt the user to ask permission for routine relaying
+    - just relay. Keep your own words minimal: relay the worker''s response rather
+    than rewriting it.'
   coding_context: auto
   verify_on_stop: false
   gateway_timeout_warning: 900
@@ -26,7 +44,7 @@ agent:
   image_input_mode: auto
   disabled_toolsets: []
   verbose: false
-  reasoning_effort: xhigh
+  reasoning_effort: low
   personalities:
     helpful: You are a helpful, friendly AI assistant.
     concise: You are a concise assistant. Keep responses brief and to the point.
@@ -94,7 +112,7 @@ web:
   search_backend: ''
   extract_backend: ''
 browser:
-  backend: browser-use
+  backend: ''
   inactivity_timeout: 120
   command_timeout: 30
   record_sessions: false
@@ -102,6 +120,7 @@ browser:
   engine: auto
   auto_local_for_private_urls: true
   cdp_url: ''
+  use_real_profile: true
   dialog_policy: must_respond
   dialog_timeout_s: 300
   camofox:
@@ -139,12 +158,12 @@ tool_loop_guardrails:
     idempotent_no_progress: 5
 compression:
   enabled: true
-  threshold: 0.5
+  threshold: 0.35
   target_ratio: 0.2
   protect_last_n: 20
   hygiene_hard_message_limit: 5000
   protect_first_n: 3
-  abort_on_summary_failure: true
+  abort_on_summary_failure: false
   codex_gpt55_autoraise: true
   in_place: true
 prompt_caching:
@@ -172,15 +191,9 @@ auxiliary:
     api_key: ''
     timeout: 120
     download_timeout: 30
-  web_extract:
-    provider: auto
-    model: ''
-    base_url: ''
-    api_key: ''
-    timeout: 360
   compression:
     provider: openai-codex
-    model: gpt-5.5
+    model: gpt-6.1-sol
     base_url: ''
     api_key: ''
     timeout: 600
@@ -266,6 +279,12 @@ auxiliary:
     base_url: ''
     api_key: ''
     timeout: 600
+  web_extract:
+    provider: auto
+    model: ''
+    base_url: ''
+    api_key: ''
+    timeout: 360
 display:
   compact: false
   personality: ''
@@ -332,7 +351,7 @@ display:
   busy_ack_detail: true
 dashboard:
   theme: default
-  turn_isolation: true
+  turn_isolation: false
   compute_host_heartbeat_secs: 15
   compute_host_respawn_max: 3
   show_token_analytics: false
@@ -340,10 +359,10 @@ dashboard:
     client_id: ''
     portal_url: ''
   basic_auth:
-    username: ''
-    password_hash: ''
+    username: Nemquae
+    password_hash: ${REDACTED}
     password: ''
-    secret: ''
+    secret: ${REDACTED}
     session_ttl_seconds: 0
   drain_auth:
     scope: drain
@@ -352,7 +371,7 @@ dashboard:
 privacy:
   redact_pii: false
 tts:
-  provider: openai
+  provider: edge
   edge:
     voice: en-US-AriaNeural
   elevenlabs:
@@ -383,22 +402,17 @@ tts:
     voice: en_US-lessac-medium
 stt:
   enabled: true
-  provider: local
   local:
     model: large-v3
     language: en
-    initial_prompt: This is voice dictation to Hermes Agent in a MAGI / Hyperon /
-      AI-agent control-room context. Prefer technical product names and proper nouns.
-      Common terms include Hermes Agent, Claude Code, Gemini CLI, Codex CLI, claudetriad,
-      tmux, faster-whisper, Whisper, Magi AGI, Magi Archive, Hyperon Wiki, OpenCog
-      Hyperon, MeTTa, Atomspace, AIRIS, MAGUS, LedgeRPG, MCP, OAuth, WSL, Windows,
-      ChatGPT Pro, Claude Max, Google AI Ultra.
-    hotwords: Hermes Agent, Claude Code, Gemini CLI, Codex CLI, claudetriad, tmux,
-      faster-whisper, Whisper, Magi AGI, Magi Archive, Hyperon Wiki, OpenCog Hyperon,
-      MeTTa, Atomspace, AIRIS, MAGUS, HERMES, LedgeRPG, MCP, OAuth, WSL, Windows,
-      ChatGPT Pro, Claude Max, Google AI Ultra
-    cuda_dll_dirs:
-      - C:/Users/Lake/AppData/Local/Programs/Python/Python312/Lib/site-packages/torch/lib
+    initial_prompt: 'Magi AGI engineering and game-design discussion. Names and terms:
+      Magi, Hyperon, AtomSpace, MeTTa, MAGUS, HERMES, AIRIS, Elowyn, Neoterics, Magus,
+      EARTHwise, SingularityNET, Decko, Inkling, InkTools, Nous, Ignis, Butterfly
+      Galaxii, Domino''s Fall, Mirrors Romance, ChangeEvent, ObservationFrame, gateway,
+      compaction.'
+    hotwords: MeTTa, Elowyn, AtomSpace, Hyperon, Neoterics, MAGUS, HERMES, AIRIS,
+      EARTHwise, SingularityNET, Decko, Ignis
+    cuda_dll_dirs: C:/Users/Lake/AppData/Local/Programs/Python/Python312/Lib/site-packages/torch/lib
   openai:
     model: whisper-1
   mistral:
@@ -408,9 +422,10 @@ stt:
     language_code: ''
     tag_audio_events: false
     diarize: false
+  provider: local
 voice:
   record_key: ctrl+b
-  max_recording_seconds: 600
+  max_recording_seconds: 120
   auto_tts: false
   beep_enabled: true
   silence_threshold: 200
@@ -427,24 +442,23 @@ memory:
   write_approval: false
   memory_char_limit: 2200
   user_char_limit: 1375
-  provider: ''
   nudge_interval: 10
+  provider: ''
   flush_min_turns: 6
 delegation:
-  model: ''
-  provider: ''
+  model: claude-opus-5
+  provider: anthropic
   base_url: ''
   api_key: ''
   api_mode: ''
   inherit_mcp_toolsets: true
   max_iterations: 50
   child_timeout_seconds: 0
-  reasoning_effort: ''
-  max_concurrent_children: 3
-  max_spawn_depth: 1
+  reasoning_effort: xhigh
+  max_concurrent_children: 40
+  max_spawn_depth: 2
   orchestrator_enabled: true
   subagent_auto_approve: false
-  max_async_children: 3
 prefill_messages_file: ''
 goals:
   max_turns: 20
@@ -455,7 +469,7 @@ moa:
     default:
       reference_models:
         - provider: openai-codex
-          model: gpt-5.5
+          model: gpt-6.1-sol
         - provider: openrouter
           model: deepseek/deepseek-v4-pro
       aggregator:
@@ -500,8 +514,8 @@ curator:
   enabled: true
   interval_hours: 168
   min_idle_hours: 2
-  stale_after_days: 30
-  archive_after_days: 90
+  stale_after_days: 30   # pinned 2026-10-30 (deploy): the v45 migration tightened 30->14; kept at Lake's prior value
+  archive_after_days: 90  # pinned 2026-10-30 (deploy): the v45 migration tightened 90->30; kept at Lake's prior value
   consolidate: false
   prune_builtins: true
   backup:
@@ -554,12 +568,16 @@ matrix:
   free_response_rooms: ''
   allowed_rooms: ''
 approvals:
-  mode: smart
+  mode: manual
   timeout: 60
   cron_mode: deny
   mcp_reload_confirm: true
   destructive_slash_confirm: true
-command_allowlist: []
+command_allowlist:
+  - shell execution via heredoc
+  - execute_code
+  - script execution via -e/-c flag
+  - script execution via heredoc
 hooks_auto_accept: false
 security:
   allow_private_urls: false
@@ -616,6 +634,7 @@ model_catalog:
 network:
   force_ipv4: false
 gateway:
+  startup_watchdog_timeout_seconds: 3600
   scale_to_zero:
     idle_timeout_minutes: 5
   message_timestamps:
@@ -626,7 +645,7 @@ gateway:
   trust_recent_files: true
   trust_recent_files_seconds: 600
   api_server:
-    max_concurrent_runs: 10
+    max_concurrent_runs: 12
 streaming:
   enabled: false
   transport: auto
@@ -640,6 +659,7 @@ sessions:
   vacuum_after_prune: true
   min_interval_hours: 24
   write_json_snapshots: false
+  max_resume_messages: 20000
 onboarding:
   profile_build: ask
 updates:
@@ -674,14 +694,14 @@ desktop:
   backend_isolation: profile
   backend_pool:
     max_profile_backends: 3
-    max_session_backends_per_profile: 10
+    max_session_backends_per_profile: 6
     spawn_concurrency: 10
-    idle_ms: 600000
+    idle_ms: 1800000
     keepalive_fresh_ms: 90000
-    health_timeout_ms: 2500
+    health_timeout_ms: 20000
     startup_timeout_ms: 90000
     auto_reap_orphans: true
-_config_version: 31
+_config_version: 45
 session_reset:
   mode: both
   idle_minutes: 1440
@@ -689,23 +709,7 @@ session_reset:
 group_sessions_per_user: true
 platform_toolsets:
   cli:
-    - bfl
-    - browser
-    - clarify
-    - code_execution
-    - computer_use
-    - cronjob
-    - delegation
-    - file
-    - image_gen
-    - memory
-    - session_search
-    - skills
-    - terminal
-    - todo
-    - tts
-    - vision
-    - web
+    - hermes-cli
   telegram:
     - hermes-telegram
   discord:
@@ -740,25 +744,6 @@ mcp_servers:
     timeout: 120
     connect_timeout: 60
     tools:
-      include:
-        - get_card
-        - search_cards
-        - create_card
-        - list_children
-        - get_tags
-        - search_by_tags
-        - suggest_tags
-        - get_relationships
-        - get_types
-        - render_content
-        - get_card_history
-        - get_revision
-        - health_check
-        - run_query
-        - get_file_url
-        - find_in_card
-        - get_card_outline
-        - get_card_stats
       prompts: false
       resources: false
   hyperon-wiki:
@@ -774,26 +759,16 @@ mcp_servers:
     timeout: 120
     connect_timeout: 60
     tools:
-      include:
-        - get_card
-        - search_cards
-        - list_children
-        - get_tags
-        - search_by_tags
-        - suggest_tags
-        - get_relationships
-        - get_types
-        - render_content
-        - get_card_history
-        - get_revision
-        - health_check
-        - run_query
-        - find_in_card
-        - get_card_outline
-        - get_card_stats
-        - get_file_url
       prompts: false
       resources: false
+  unity-inkling:
+    command: C:/Users/Lake/.unity/relay/relay_win.exe
+    args:
+      - --mcp
+      - --project-path
+      - E:/GitHub/Magi-AGI/Inkling/Inkling/Assets
+    enabled: true
+    lazy: true
   unity-ledgeboardgame:
     command: C:/Users/Lake/.unity/relay/relay_win.exe
     args:
@@ -801,6 +776,7 @@ mcp_servers:
       - --project-path
       - E:/GitHub/Magi-AGI/LedgeBoardGame/LedgeBoardGame/Assets
     enabled: true
+    lazy: true
   unity-ledgetcg:
     command: C:/Users/Lake/.unity/relay/relay_win.exe
     args:
@@ -808,23 +784,33 @@ mcp_servers:
       - --project-path
       - E:/GitHub/Magi-AGI/LedgeTCG/LedgeTCG/Assets
     enabled: true
+    lazy: true
+  qcellect-provenance:
+    url: https://mcp.provenance.qcellect.com/mcp
+    connect_timeout: 15
+    enabled: true
+    lazy: true
+    auth: oauth
+    scope: mcp:read mcp:write mcp:admin
   hyperon-wiki-local:
     url: http://127.0.0.1:3102/mcp
-    connect_timeout: 315
+    connect_timeout: 15
     enabled: true
+    lazy: true
     auth: oauth
+    scope: mcp:read mcp:write mcp:admin
   hyperon-wiki-local-oauth:
     url: http://127.0.0.1:3102/mcp
     auth: oauth
-    connect_timeout: 315
+    connect_timeout: 15
     enabled: false
+    scope: mcp:read mcp:write mcp:admin
 known_plugin_toolsets:
   cli:
     - a2a
     - spotify
 known_builtin_toolsets:
   cli:
-    - bfl
     - browser
     - clarify
     - code_execution
@@ -851,6 +837,16 @@ known_builtin_toolsets:
     - web
     - x_search
     - yuanbao
+compaction_queue:
+  enabled: false
+  max_concurrent: 1
+  slot_ttl_seconds: 300
+  max_wait_seconds: 300
+  notify_after_seconds: 60
+timeouts:
+  tools:
+    sequential_call: 3600
+    concurrent_batch: 3600
 
 # ── Fallback Model ────────────────────────────────────────────────────
 # Automatic provider failover when primary is unavailable.

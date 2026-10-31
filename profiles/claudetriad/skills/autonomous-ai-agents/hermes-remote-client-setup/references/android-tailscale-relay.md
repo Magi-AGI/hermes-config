@@ -6,7 +6,7 @@ This reference captures a reusable pattern from a Windows PC + Android Hermes-Re
 
 - PC hostname: `desktop-s47ine6`
 - PC Tailscale IP: `100.117.160.5`
-- Android phone: `lakes-s24-fe`
+- Android phone: `<phone-hostname>`
 - Phone Tailscale IP: `100.110.117.124`
 - Hermes profile: `claudetriad`
 - API server URL: `http://100.117.160.5:8642`

@@ -18,6 +18,8 @@ for p in "$SRC"/profiles/*/; do
   [ -f "$p/config.yaml" ] || continue
   mkdir -p "$REPO/profiles/$name"
   cp "$p/config.yaml" "$REPO/profiles/$name/config.yaml"
+  # SOUL.md = the profile's operating doctrine (no secrets); tracked since 2026-10-30 (autonomy contract).
+  [ -f "$p/SOUL.md" ] && cp "$p/SOUL.md" "$REPO/profiles/$name/SOUL.md"
 done
 
 # Triad skills (markdown SKILL.md + references). Drop transient .bak/.pyc/__pycache__.

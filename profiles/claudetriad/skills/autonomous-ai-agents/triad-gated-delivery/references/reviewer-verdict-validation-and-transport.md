@@ -11,7 +11,7 @@ Never count a verdict from its label alone (`approve`, `approve_with_notes`, exi
 - the verdict is one of the expected values, and an approving verdict has zero listed blockers;
 - for Codex, the JSONL stream contains the agent's message and a final `turn.completed` event for *this* run, and stderr is empty or explicitly classified.
 
-If a script, wrapper, packet, audit-log path, or hash changed after a reviewer approved it — even a small, obviously-safe fix — treat every prior verdict as stale and re-route the current bytes. Don't carry an old approval forward just because the change looks minor.
+If a script, wrapper, packet, audit-log path, or hash changed after a reviewer approved it, the prior verdict doesn't cover the change: have the reviewer re-check the delta (a narrow confirm-review of the changed excerpt and final hash). A full re-route from scratch isn't required for a small change.
 
 **If the lead agent patches a packet after reviewers already commented on it**, closure has to bind to the *final* bytes, not the first-reviewed hash. If the patch is purely additive (it only incorporates the reviewers' own notes), a narrow confirm-review is enough — final hash, the changed excerpt, and the resolution rationale — rather than a full re-review from scratch.
 

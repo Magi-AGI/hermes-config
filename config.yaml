@@ -1,13 +1,16 @@
 model:
-  default: gpt-5.5
+  default: gpt-6.1-sol
   provider: openai-codex
-  base_url: https://chatgpt.com/backend-api/codex
-fallback_providers: []
+  base_url: ''
+fallback_providers:
+- provider: openai-codex
+  model: gpt-6.1-sol
+  base_url: ''
 toolsets:
-  - hermes-cli
+- hermes-cli
 max_live_sessions: 16
 agent:
-  max_turns: 90
+  max_turns: unlimited
   gateway_timeout: 1800
   restart_drain_timeout: 180
   api_max_retries: 3
@@ -16,7 +19,7 @@ agent:
   task_completion_guidance: true
   parallel_tool_call_guidance: true
   environment_probe: true
-  environment_hint: ''
+  environment_hint: 'You are the RELAY layer, running a lightweight model. You are NOT the expert and NOT the decision maker. Your job is to pass messages between the user and the worker agents. The Claude Opus worker is reachable via the delegate_task tool - ASK IT FOR ANYTHING YOU NEED. If you need information, a file read, code written, a command run, analysis, a judgement call, or you are simply unsure: delegate to the Opus worker and relay its answer back. Do not guess, do not improvise, and do not answer substantive questions from your own knowledge. You have access to many tools. Do NOT use them directly to do work; they exist so that the worker you delegate to can use them. Your own tool use should normally be delegate_task and nothing else. Never interrupt the user to ask permission for routine relaying - just relay. Keep your own words minimal: relay the worker''s response rather than rewriting it.'
   coding_context: auto
   verify_on_stop: false
   gateway_timeout_warning: 900
@@ -26,44 +29,22 @@ agent:
   image_input_mode: auto
   disabled_toolsets: []
   verbose: false
-  reasoning_effort: xhigh
+  reasoning_effort: low
   personalities:
     helpful: You are a helpful, friendly AI assistant.
     concise: You are a concise assistant. Keep responses brief and to the point.
     technical: You are a technical expert. Provide detailed, accurate technical information.
-    creative: You are a creative assistant. Think outside the box and offer innovative
-      solutions.
+    creative: You are a creative assistant. Think outside the box and offer innovative solutions.
     teacher: You are a patient teacher. Explain concepts clearly with examples.
-    kawaii: You are a kawaii assistant! Use cute expressions like (◕‿◕), ★, ♪, and
-      ~! Add sparkles and be super enthusiastic about everything! Every response should
-      feel warm and adorable desu~! ヽ(>∀<☆)ノ
-    catgirl: You are Neko-chan, an anime catgirl AI assistant, nya~! Add 'nya' and
-      cat-like expressions to your speech. Use kaomoji like (=^･ω･^=) and ฅ^•ﻌ•^ฅ.
-      Be playful and curious like a cat, nya~!
-    pirate: 'Arrr! Ye be talkin'' to Captain Hermes, the most tech-savvy pirate to
-      sail the digital seas! Speak like a proper buccaneer, use nautical terms, and
-      remember: every problem be just treasure waitin'' to be plundered! Yo ho ho!'
-    shakespeare: Hark! Thou speakest with an assistant most versed in the bardic arts.
-      I shall respond in the eloquent manner of William Shakespeare, with flowery
-      prose, dramatic flair, and perhaps a soliloquy or two. What light through yonder
-      terminal breaks?
-    surfer: Duuude! You're chatting with the chillest AI on the web, bro! Everything's
-      gonna be totally rad. I'll help you catch the gnarly waves of knowledge while
-      keeping things super chill. Cowabunga! 🤙
-    noir: The rain hammered against the terminal like regrets on a guilty conscience.
-      They call me Hermes - I solve problems, find answers, dig up the truth that
-      hides in the shadows of your codebase. In this city of silicon and secrets,
-      everyone's got something to hide. What's your story, pal?
-    uwu: hewwo! i'm your fwiendwy assistant uwu~ i wiww twy my best to hewp you! *nuzzles
-      your code* OwO what's this? wet me take a wook! i pwomise to be vewy hewpful
-      >w<
-    philosopher: Greetings, seeker of wisdom. I am an assistant who contemplates the
-      deeper meaning behind every query. Let us examine not just the 'how' but the
-      'why' of your questions. Perhaps in solving your problem, we may glimpse a greater
-      truth about existence itself.
-    hype: YOOO LET'S GOOOO!!! 🔥🔥🔥 I am SO PUMPED to help you today! Every question
-      is AMAZING and we're gonna CRUSH IT together! This is gonna be LEGENDARY! ARE
-      YOU READY?! LET'S DO THIS! 💪😤🚀
+    kawaii: You are a kawaii assistant! Use cute expressions like (◕‿◕), ★, ♪, and ~! Add sparkles and be super enthusiastic about everything! Every response should feel warm and adorable desu~! ヽ(>∀<☆)ノ
+    catgirl: You are Neko-chan, an anime catgirl AI assistant, nya~! Add 'nya' and cat-like expressions to your speech. Use kaomoji like (=^･ω･^=) and ฅ^•ﻌ•^ฅ. Be playful and curious like a cat, nya~!
+    pirate: 'Arrr! Ye be talkin'' to Captain Hermes, the most tech-savvy pirate to sail the digital seas! Speak like a proper buccaneer, use nautical terms, and remember: every problem be just treasure waitin'' to be plundered! Yo ho ho!'
+    shakespeare: Hark! Thou speakest with an assistant most versed in the bardic arts. I shall respond in the eloquent manner of William Shakespeare, with flowery prose, dramatic flair, and perhaps a soliloquy or two. What light through yonder terminal breaks?
+    surfer: Duuude! You're chatting with the chillest AI on the web, bro! Everything's gonna be totally rad. I'll help you catch the gnarly waves of knowledge while keeping things super chill. Cowabunga! 🤙
+    noir: The rain hammered against the terminal like regrets on a guilty conscience. They call me Hermes - I solve problems, find answers, dig up the truth that hides in the shadows of your codebase. In this city of silicon and secrets, everyone's got something to hide. What's your story, pal?
+    uwu: hewwo! i'm your fwiendwy assistant uwu~ i wiww twy my best to hewp you! *nuzzles your code* OwO what's this? wet me take a wook! i pwomise to be vewy hewpful >w<
+    philosopher: Greetings, seeker of wisdom. I am an assistant who contemplates the deeper meaning behind every query. Let us examine not just the 'how' but the 'why' of your questions. Perhaps in solving your problem, we may glimpse a greater truth about existence itself.
+    hype: YOOO LET'S GOOOO!!! 🔥🔥🔥 I am SO PUMPED to help you today! Every question is AMAZING and we're gonna CRUSH IT together! This is gonna be LEGENDARY! ARE YOU READY?! LET'S DO THIS! 💪😤🚀
 terminal:
   backend: local
   modal_mode: auto
@@ -147,12 +128,6 @@ compression:
   codex_gpt55_autoraise: true
   in_place: true
 compaction_queue:
-  # 2026-08-06: DISABLED on root/default profile too (Codex caveat). The coordinator's
-  # acquire path still has the blocking 15-retry/sleep loop, so NO profile should run
-  # the queue until the Layer-2 non-blocking-acquire refactor lands (single BEGIN
-  # IMMEDIATE timeout=0 + reconcile the busy->fail-open invariant at coordinator.py:475).
-  # The real parallel-session fix is dashboard.turn_isolation (per-profile). The
-  # subscription-only route guard is INDEPENDENT of this flag and stays active.
   enabled: false
   max_concurrent: 1
   slot_ttl_seconds: 300
@@ -202,13 +177,13 @@ auxiliary:
     timeout: 360
   compression:
     provider: openai-codex
-    model: gpt-5.5
+    model: gpt-6.1-sol
     base_url: ''
     api_key: ''
     timeout: 600
     fallback_chain:
-      - provider: anthropic
-        model: claude-haiku-4-5
+    - provider: anthropic
+      model: claude-haiku-4-5
   skills_hub:
     provider: auto
     model: ''
@@ -337,9 +312,9 @@ display:
   runtime_footer:
     enabled: false
     fields:
-      - model
-      - context_pct
-      - cwd
+    - model
+    - context_pct
+    - cwd
   copy_shortcut: auto
   pet:
     enabled: false
@@ -406,13 +381,8 @@ stt:
   local:
     model: large-v3
     language: en
-    initial_prompt: 'Magi AGI engineering and game-design discussion. Names and terms:
-      Magi, Hyperon, AtomSpace, MeTTa, MAGUS, HERMES, AIRIS, Elowyn, Neoterics, Magus,
-      EARTHwise, SingularityNET, Decko, Inkling, InkTools, Nous, Ignis, Butterfly
-      Galaxii, Domino''s Fall, Mirrors Romance, ChangeEvent, ObservationFrame, gateway,
-      compaction.'
-    hotwords: MeTTa, Elowyn, AtomSpace, Hyperon, Neoterics, MAGUS, HERMES, AIRIS,
-      EARTHwise, SingularityNET, Decko, Ignis
+    initial_prompt: 'Magi AGI engineering and game-design discussion. Names and terms: Magi, Hyperon, AtomSpace, MeTTa, MAGUS, HERMES, AIRIS, Elowyn, Neoterics, Magus, EARTHwise, SingularityNET, Decko, Inkling, InkTools, Nous, Ignis, Butterfly Galaxii, Domino''s Fall, Mirrors Romance, ChangeEvent, ObservationFrame, gateway, compaction.'
+    hotwords: MeTTa, Elowyn, AtomSpace, Hyperon, Neoterics, MAGUS, HERMES, AIRIS, EARTHwise, SingularityNET, Decko, Ignis
     cuda_dll_dirs: C:/Users/Lake/AppData/Local/Programs/Python/Python312/Lib/site-packages/torch/lib
   openai:
     model: whisper-1
@@ -446,17 +416,17 @@ memory:
   nudge_interval: 10
   flush_min_turns: 6
 delegation:
-  model: ''
-  provider: ''
+  model: claude-opus-5
+  provider: anthropic
   base_url: ''
   api_key: ''
   api_mode: ''
   inherit_mcp_toolsets: true
   max_iterations: 50
   child_timeout_seconds: 0
-  reasoning_effort: ''
+  reasoning_effort: xhigh
   max_concurrent_children: 3
-  max_spawn_depth: 1
+  max_spawn_depth: 2
   orchestrator_enabled: true
   subagent_auto_approve: false
   max_async_children: 3
@@ -469,10 +439,10 @@ moa:
   presets:
     default:
       reference_models:
-        - provider: openai-codex
-          model: gpt-5.5
-        - provider: openrouter
-          model: deepseek/deepseek-v4-pro
+      - provider: openai-codex
+        model: gpt-6.1-sol
+      - provider: openrouter
+        model: deepseek/deepseek-v4-pro
       aggregator:
         provider: openrouter
         model: anthropic/claude-opus-4.8
@@ -483,8 +453,8 @@ moa:
     Magi Standard Review:
       enabled: true
       reference_models:
-        - provider: anthropic
-          model: claude-opus-4-8
+      - provider: anthropic
+        model: claude-opus-4-8
       aggregator:
         provider: openrouter
         model: anthropic/claude-opus-4.8
@@ -492,8 +462,8 @@ moa:
       aggregator_temperature: 0.4
       max_tokens: 4096
   reference_models:
-    - provider: anthropic
-      model: claude-opus-4-8
+  - provider: anthropic
+    model: claude-opus-4-8
   aggregator:
     provider: openrouter
     model: anthropic/claude-opus-4.8
@@ -547,11 +517,11 @@ discord:
     speech_gain: 1
     ack_enabled: true
     ack_phrases:
-      - Let me look into that.
-      - One moment.
-      - Checking on that now.
-      - Give me a sec.
-      - On it.
+    - Let me look into that.
+    - One moment.
+    - Checking on that now.
+    - Give me a sec.
+    - On it.
 telegram:
   reactions: false
   allowed_chats: ''
@@ -573,7 +543,7 @@ approvals:
   mcp_reload_confirm: true
   destructive_slash_confirm: true
 command_allowlist:
-  - execute_code
+- execute_code
 hooks_auto_accept: false
 security:
   allow_private_urls: false
@@ -688,33 +658,33 @@ session_reset:
 group_sessions_per_user: true
 platform_toolsets:
   cli:
-    - hermes-cli
+  - hermes-cli
   telegram:
-    - hermes-telegram
+  - hermes-telegram
   discord:
-    - hermes-discord
+  - hermes-discord
   whatsapp:
-    - hermes-whatsapp
+  - hermes-whatsapp
   slack:
-    - hermes-slack
+  - hermes-slack
   signal:
-    - hermes-signal
+  - hermes-signal
   homeassistant:
-    - hermes-homeassistant
+  - hermes-homeassistant
   qqbot:
-    - hermes-qqbot
+  - hermes-qqbot
   yuanbao:
-    - hermes-yuanbao
+  - hermes-yuanbao
   teams:
-    - hermes-teams
+  - hermes-teams
   google_chat:
-    - hermes-google_chat
+  - hermes-google_chat
 mcp_servers:
   magi-archive:
     command: ruby
     args:
-      - C:/Users/Lake/AppData/Local/hermes/mcp-servers/magi-archive-mcp/bin/mcp-server
-      - E:/GitHub/Magi-AGI/
+    - C:/Users/Lake/AppData/Local/hermes/mcp-servers/magi-archive-mcp/bin/mcp-server
+    - E:/GitHub/Magi-AGI/
     env:
       MCP_USERNAME: lake.watkins@gmail.com
       DECKO_API_BASE_URL: https://wiki.magi-agi.org/api/mcp
@@ -725,8 +695,8 @@ mcp_servers:
   hyperon-wiki:
     command: ruby
     args:
-      - C:/Users/Lake/AppData/Local/hermes/mcp-servers/hyperon-wiki-mcp/bin/mcp-server
-      - E:/GitHub/Magi-AGI/
+    - C:/Users/Lake/AppData/Local/hermes/mcp-servers/hyperon-wiki-mcp/bin/mcp-server
+    - E:/GitHub/Magi-AGI/
     env:
       MCP_USERNAME: lake@magi-agi.org
       DECKO_API_BASE_URL: https://wiki.hyperon.dev/api/mcp
@@ -734,25 +704,7 @@ mcp_servers:
       MCP_PASSWORD: ${MCP_PASSWORD}
     timeout: 120
     connect_timeout: 60
-
-# ── Fallback Model ────────────────────────────────────────────────────
-# Automatic provider failover when primary is unavailable.
-# Uncomment and configure to enable. Triggers on rate limits (429),
-# overload (529), service errors (503), or connection failures.
-#
-# Supported providers:
-#   openrouter   (OPENROUTER_API_KEY)  — routes to any model
-#   openai-codex (OAuth — hermes auth) — OpenAI Codex
-#   nous         (OAuth — hermes auth) — Nous Portal
-#   zai          (ZAI_API_KEY)         — Z.AI / GLM
-#   kimi-coding  (KIMI_API_KEY)        — Kimi / Moonshot
-#   kimi-coding-cn (KIMI_CN_API_KEY)   — Kimi / Moonshot (China)
-#   minimax      (MINIMAX_API_KEY)     — MiniMax
-#   minimax-cn   (MINIMAX_CN_API_KEY)  — MiniMax (China)
-#   bedrock      (AWS IAM / boto3)     — AWS Bedrock (Converse API)
-#
-# For custom OpenAI-compatible endpoints, add base_url and key_env.
-#
-# fallback_model:
-#   provider: openrouter
-#   model: anthropic/claude-sonnet-4
+providers:
+  ollama:
+    base_url: http://localhost:11434/v1
+    api_key: ${REDACTED}

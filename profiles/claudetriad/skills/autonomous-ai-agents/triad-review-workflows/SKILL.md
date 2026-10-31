@@ -1,470 +1,407 @@
 ---
 name: triad-review-workflows
-description: "Run source-grounded multi-agent review loops: Hermes control room, Claude drafter/orchestrator, Codex/Gemini adversarial reviewers, checkpointed packets, user gates, and final draft approval."
-version: 1.0.0
+description: "Run a Claude-draft, Codex+Gemini-review loop on an artifact."
+version: 1.1.0
 author: Hermes Agent
 license: MIT
 platforms: [windows, linux, macos]
 metadata:
   hermes:
     tags: [Multi-Agent, Review, Planning, Source-Grounded, Drafting, Claude, Codex, Gemini]
-    related_skills: [claude-code, codex]
+    related_skills: []
 ---
 
 # Triad Review Workflows
 
-Use this skill when a task needs careful source-grounded planning or draft authoring through multiple agents rather than immediate editing. Typical examples: wiki content ingestion, technical classification, public/private coverage decisions, architecture plans, repository triage, and any workflow where one agent drafts and others review for overclaim, missing evidence, or unsafe publication.
+**When to load:** Use when actually running a Claude-drafts / Codex+Gemini-review loop on a specific artifact (wiki cards, decks, contracts, specs, code slices, game design): packet construction, reviewer transport and verdict validation, domain pitfalls. Not for ordinary single-agent work; the words "review", "plan", or "deploy" alone are not a reason to load it.
 
-For creative/editorial/strategy decisions where Lake asks to compare options before choosing, use the candidate-ranking loop in `references/creative-strategy-voice-calibration-and-decision-comparison.md`: Claude curates exact contenders, reviewers rank independently, ineligible/phrase-bank material is separated from live choices, and the final memo returns explicit Lake decision gates rather than deciding for him.
+This skill covers one review loop on one artifact: what goes in the packet, how to treat verdicts, how
+to close a round, and the pitfalls specific to reviewing each kind of artifact. The council itself
+(launching and resuming the Claude/Codex/agy lanes with reused session IDs, the `hermes handoff`
+relay pipe, transport recovery, verdict schemas, model pinning) lives in `persistent-agent-triad`.
 
-## Headless reviewer permission pitfall
-
-For Antigravity/Gemini reviewer lanes, `agy --mode plan --sandbox --output-format json` can return a successful wrapper result with an empty `response` if the reviewer needs to read local files and headless mode auto-denies command/file-read permissions. Avoid treating that as approval. Either make the review packet self-contained enough that no file reads are needed, configure an allow rule for the specific read-only command, or rerun the same `conversation_id` with `--dangerously-skip-permissions` while keeping the scope narrow (`--mode plan --sandbox`, explicit `--add-dir` to the triad/workspace only, and a read-only prompt). Record the `conversation_id`, stdout/stderr, and whether a substantive verdict was actually produced.
-
-For Unity rules-engine triad slices, especially after the user has corrected scope/sequence, use `references/unity-mcp-relay-verification-and-testrunner-patterns.md`: capture the correction as a checkpoint, keep Claude's slice narrow, include tracked + untracked diffs in reviewer packets, preserve persistent reviewer sessions, and treat out-of-repo harnesses as provisional when Unity Test Runner is locked.
-
-For PPTX/deck fork comparison work, especially when adviser variants need careful discussion before merging, see `references/deck-pitch-drafting-and-convergence-gates.md`.
-
-For Magi Archive ruling-ledger filing/index updates during triad work — assign the next CP, mirror locally, update the thread index narrowly, and verify raw/read relationships/history without ratifying or creating a Design package — see `references/magi-archive-workshop-readiness-program-coordination.md`.
+Roles in one line each: **Claude** leads, sources, drafts and writes; **Codex** and **Gemini (via
+Antigravity `agy`)** review adversarially and read-only; **Claude Design** is a fourth lane for
+visible artifacts (UI, decks, screenshots, prototypes); **Hermes** is the control room (relay, state,
+independent verification); **The user** owns direction and final outcome. Use Codex especially for precise
+wording, source-citation drift, unsupported status/maturity claims and public/private boundaries. In
+Claude-led mode Hermes does not write substantive user-facing synthesis; it relays Claude's.
 
 ## Activation check
 
-Before claiming that a Claude/Codex/Gemini triad is being used, verify the actual runtime state. `hermes profile list` showing `claudetriad` as selected does **not** by itself mean a persistent Claude-led drafter with Codex/Gemini reviewers has been spawned or is actively reviewing the artifact. If the user expects the triad workflow, explicitly either (a) start/attach the Claude drafter and Codex/Gemini reviewer sessions and record their outputs, or (b) say that the current response is single-agent analysis and that the triad has not yet been run. Do not let "profile active" blur into "review loop performed."
+- Don't claim the triad is running because a profile is selected. `claudetriad` being the active
+  profile does not mean a Claude lead and reviewer sessions exist or reviewed this artifact. Either
+  start/attach the lanes and record their outputs, or say plainly that the answer is single-agent.
+- If the user asks whether work is still routed through the triad, answer plainly. A status question is not
+  a stop instruction; re-route only if the user wants that or is correcting the routing. When re-routing,
+  Hermes relays; it does not implement.
 
-If the user asks whether work is still routed through the triad and the answer is no, **pause implementation immediately**. Do not keep coding just because the current task is technically clear. Create or update a checkpoint packet, hand ownership back to Claude first, route Claude's checkpoint to Codex and Gemini, then relay reviewer feedback back to Claude for a `TRIAD_RESOLUTION` before any more repo writes. Hermes is the control room in this recovery path, not the implementer.
+## Lean default
 
-## Lean triad default (governs all triad work, not just resumed workstreams)
+Thin-relay lean mode is the default for every triad workstream, new or resumed, whether or not the user
+asks for it:
 
-**Thin-relay lean mode is the default for every triad workstream — new or resumed, whether or not Lake asks for it.** Escalate to the classic detailed-packet loop only for the categories listed under "Escalate to classic mode only for" below.
+- Hermes passes the user's message to Claude as-is, adding only transport metadata (workstream slug,
+  session/lane IDs, requested response marker). Claude owns source discovery, source bundles, drafting
+  and reviewer-prep content. If Hermes must write a transport packet, keep it <= 30 lines and mechanical.
+- Capture authoritative bodies once and relay paths/handles; no routine `.result.md` restatements, no
+  packet history sent to reviewers unless a live blocker depends on it.
+- Reviewers get the product artifact + diff + the focused open blockers, in their persistent threads.
+- Batch `approve_with_notes` items into one closure pass; don't open a round per nonblocking note.
+- After two `changes_required` rounds on the same artifact, stop and ask whether the problem is scope
+  or architecture rather than forcing a third technical round **when** the blockers imply a product,
+  architecture or authorization choice. For reversible text-only decision packets, keep iterating without
+  a user stop when the next blocker is narrow, reviewer-stated, and mechanically patchable; the stop point
+  remains the first real choice, external write, execution request, or implementation authorization.
+- Escalate to the detailed-packet ("classic") loop only for production/admin actions, destructive
+  writes, live deploys, novel workflow machinery, reviewer complaints about missing context, unreadable
+  handles, or when the user asks for a fuller audit trail. Escalation is scoped to the artifact that
+  triggered it and ends when that artifact is verified or split off.
+- New or resumed workstream state sets `lean_triad_mode` truthy, never `false`.
 
-- **Hermes posture:** pass Lake's prompt/message to Claude as-is whenever possible. Hermes may add only mechanical transport metadata (workstream slug, prior Claude session ID, reviewer lane IDs, and requested response marker). Hermes must not perform substantive source discovery, source-handle assembly, planning, or packet authorship unless Lake explicitly asks Hermes to do that.
-- **Claude ownership:** Claude owns source discovery, source-handle/source-bundle assembly, draft authorship, and reviewer-prep content. If a reviewer needs a packet, Claude should produce the packet or the source handles from its own lane; Hermes relays/captures paths and status.
-- **Packet target:** if Hermes must create a transport packet, keep it ≤30 lines and mechanical: task, lane IDs, status, and file paths produced by Claude/reviewers. Do not turn it into a content brief or duplicated history document.
-- **Full fidelity:** capture complete authoritative bodies once and relay readable paths/handles. The receiving agent may read full content; Hermes should not re-read/re-emit large bodies into chat or packets.
-- **No routine result docs:** do not create separate `.result.md` restatements. Preserve raw CLI JSON/event logs when useful, and use `hermes handoff capture`/session logs as the source of truth.
-- **Reviewer input:** product artifact + diff + focused open blockers, using persistent reviewer threads. Do not send packet history or process-document chains unless a specific unresolved blocker depends on them.
-- **Notes batching:** collect `approve_with_notes` items into one closure pass. Do not create one packet/round per nonblocking note.
-- **Two-round scope rule:** after two `changes_required` rounds on the same artifact, stop and ask whether the issue is scope/architecture rather than forcing a third technical review.
-- **Still mandatory:** `changes_required` is controlling; transport failures are recorded as `no_verdict`; D4 manual review/test gates remain unchanged.
-- **Escalate to classic mode only for:** production/admin actions, destructive writes, live deploys, novel workflow machinery, reviewer context complaints, unreadable handle failures, or Lake asking for a fuller audit trail.
+### Reviewing while a parallel feedback track is active
 
-### Fast planning-session and check-in rule
+- Split source verification from substantive review when the user is still giving feedback in another track. Offer a bounded read-only audit of citations, speaker attribution, suggestions versus commitments, and apparent contradictions now; defer strategy or artifact approval until a useful user-feedback checkpoint, not necessarily the end of every discussion.
+- Keep the parallel feedback track authoritative for evolving decisions. A provisional audit must not create a competing decision ledger or silently change confirmed figures, scope, or locked choices. Re-review affected conclusions after feedback arrives; do not promise that the audit will remain valid regardless of later changes.
+- Preserve the receiving workstream's ownership: when the user describes a deck, report or implementation being produced in a dedicated parallel session, treat that goal as context for a source/advice handoff, not permission to draft a competing artifact. Read its canonical handoff by handle, supply only audited correction deltas and unresolved questions, and leave production to that session unless the user explicitly transfers ownership. Distinguish a prepared handoff from one actually delivered to a verified session handle; do not claim delivery from file creation alone.
+- Distinguish compatible claims before labeling advisor disagreement: current-round needs versus a later financing path, and founder/domain credibility versus proof of automated-product demand, can coexist.
 
-For GM/session-planning, deck-strategy, wiki/editorial, and other creative/non-code work, preserve triad review but check in with Lake earlier and more often. The goal is creative alignment before agents spend a long time optimizing the wrong direction.
+### Check-in cadence by artifact type
 
-- **Target:** surface a Claude-authored provisional direction/plan/path within ~10–12 minutes when source access is healthy. If Claude is still gathering sources at that point, relay a thin status and ask whether to keep going, narrow scope, or change direction.
-- **Status label:** call the first artifact `provisional — review running`, not final/approved.
-- **Review still required:** Codex/agy review and any Claude resolution still run before calling the artifact final, but they may run after Lake can see and steer the first draft.
-- **Source handling:** Claude, not Hermes, assembles source handles/bundles. Hermes should pass Lake's prompt as-is to Claude and avoid pulling huge card/search bodies through Hermes unless Lake explicitly asks Hermes to inspect sources directly.
-- **Creative/wiki cadence:** if the primary artifact is wiki cards, deck/narration, GM/session planning, worldbuilding, or other creative/editorial output, check in at direction/outline/provisional-draft boundaries before a long finalization pass or external write.
-- **Programming cadence:** if the primary artifact is code or files with objective tests, it is acceptable for Claude to stay checked out until a testable version exists or a blocking product/design decision is needed. Hermes still relays major blockers and verifies reported tests before final status.
-- **Quota lanes:** if agy/Gemini is already known quota-blocked or Lake pre-waived it, record `no_verdict`/waiver immediately instead of launching a long reviewer attempt.
-- **Codex transport:** use the known-good Codex invocation for the installed CLI; do not spend planning-session time probing flags except after an actual failure.
-- **State:** new/resumed lean workstream state must set `lean_triad_mode` to `true` or an object, never `false`.
+- **Creative / editorial / wiki / deck / GM / worldbuilding:** surface Claude's first provisional
+  direction early (aim ~10-12 minutes when sources are healthy), labelled `provisional - review running`,
+  and check in at direction/outline/draft boundaries before a long finalization pass or external write.
+  Review still runs before anything is called final (unless the user waives or narrows a lane); it can
+  run after the user has seen the draft.
+- **One unit at a time, when the user works that way.** If the user asks for (or corrects broad prep
+  into) one scene, beat, section or slide at a time, packet Claude for only that unit, relay it, and
+  don't draft later units or add reviewers unless asked. For a fast table pass, ask for compact scene
+  cards or menus, not a script (`references/deck-creative-and-gm-review.md`, GM session planning).
+- **Code or files with objective tests:** Claude may stay heads-down until there is a testable version,
+  a failing/blocking verification, or a real product/design decision. Hermes verifies the reported tests.
+- Known-dead lanes: if agy is already blocked (quota, resource guard, repeated transport failure) or
+  the user pre-waived it, save the raw error and conversation ID and record `waived/no_verdict`
+  immediately under the standing waiver instead of spending a long reviewer attempt. Use the
+  known-good Codex invocation rather than probing flags unless it actually fails.
 
-## Core model
+## When the loop stops for the user
 
-1. **Hermes is the control room**
-   - Owns durable state, checkpoint packets, logs, transport status, and verification evidence.
-   - In Claude-led triad mode, does **not** author substantive final/user-facing synthesis. Ask Claude Code for the user-facing response from verified facts and relay that response verbatim, adding only mechanical transport notes when necessary.
-   - Writes every handoff to files so the workflow survives context compression.
-   - Keeps a task-level state file with checkpoint IDs, packet paths, outputs, verdicts, accepted user decisions, and next steps.
-   - Does not let reviewer self-reports substitute for verified artifacts; read back files/results before telling the user a stage is complete.
+The loop runs autonomously: Claude proposes, reviewers challenge, Claude resolves, repeat until clear,
+then implement or write. Reviewer clearance is the exit condition, not a cue to ask the user. Stop only
+when:
 
-2. **Claude is the canonical drafter/orchestrator**
-   - Receives self-contained packets with objective, constraints, source paths, accepted user decisions, and required output headings.
-   - Produces classification plans, evidence ledgers, synthesis, or exact draft snippets.
-   - Should be asked for read-only outputs until the user approves writes.
+- the action is irreversible or wide-blast-radius (production action, push/merge to a shared branch,
+  destructive write) or an external write with real-world visibility (public wiki card, contract sent
+  out, social post) that the user hasn't already okayed;
+- an editorial/product choice has no defensible default and materially changes the artifact;
+- information or credentials only the user has are needed;
+- Claude returns `needs_user_decision` (older checkpoints: `needs_<owner>_decision`) (stop dispatching closure reviews; relay Claude's decision
+  request with the artifact path and reviewer status).
 
-3. **Codex/Gemini are adversarial reviewers**
-   - Review Claude's proposal or draft, not the whole task from scratch.
-   - Return a verdict in plain prose (approve, or specific blocking issues) — a structured `approve`/`approve_with_notes`/`changes_required` block is opt-in for blocking or final-readiness reviews, not required for every round (see Packet format in `persistent-agent-triad`).
-   - Use Codex especially for precise wording, source-citation drift, unsupported status/maturity claims, and public/private boundary checks.
-   - Gemini reviewer transport is Antigravity agy, not the retired standalone Gemini CLI. Dispatch new Gemini-lane reviews with `antigravity-agy-worker.sh --mode plan --sandbox` using an explicit absolute packet file path (not stdin), and resume with the JSON `conversation_id` via `--conversation <conversation_id>`; there is no `--list-sessions` equivalent.
-   - Treat any `changes_required` verdict as controlling until resolved — Claude addresses it and the triad re-converges autonomously, without a Lake-facing stop.
-   - For UI, UX, deck, screenshot, prototype, and visible artifact work, add a fourth Claude Design lane focused on visual hierarchy, density, accessibility, design-system/brand fit, slide legibility, and whether the artifact feels coherent. Treat it as a design-quality reviewer, not as a source-of-truth for runtime/build correctness.
+When stopping, have Claude author a plain-language decision request and relay it unchanged: what
+happened, what remains uncertain, the exact proposed action and side effects, and the recommended default
+with the cost of deferring. Lead with ordinary words; define acronyms and put gate codes, checkpoint
+numbers and paths after the explanation. Name the executor explicitly when execution capability is at
+issue; approving a plan does not identify who runs it. Distinguish accepting a completed result from
+changing future verification or authorizing a new run, because those decisions have different effects.
+Ask only the unresolved decision. A plain "yes", "go", "continue", or picking an offered option
+authorizes the described action; never require an exact approval sentence or echo-back.
+Local drafts, repo support files and ordinary repo/code writes are not external systems: they proceed
+once reviewers clear. Versioned/tracked-file edits and reversible wiki edits with a backup/revision trail
+plus exact readback are not exact-phrase authorization gates once the user has said to continue or go ahead;
+report the write and verification after doing it. A reviewer's `changes_required` that Claude can address
+is never a user stop. Audit docs, ledgers and evidence JSON in a repo are still repo writes: they proceed
+once reviewers clear, unless the target is external or the user said to keep the repo untouched (then keep
+the draft as a response or Hermes checkpoint file).
 
-4. **User decisions are gated only for what agents cannot safely decide themselves**
-   - Stop and ask Lake only when: an editorial/product choice has no defensible default and materially changes the artifact, the action is irreversible/wide-blast-radius (a real external write, a merge/push to a shared branch, a production action), or information/credentials only Lake can supply are needed. A reviewer's `changes_required` that Claude can address is not one of these — resolve it and continue.
-   - Record the user's accepted choices in state before draft authoring.
-   - Do **not** treat an agent recommendation or the user's tacit agreement to a description as a lock/freeze. For decks and other visible artifacts, a freeze requires Lake's explicit manual review of the full artifact (for example, reviewing the whole deck). For code or interactive work, a freeze requires Lake's explicit manual review/test of the whole program or relevant runtime path. Until then, keep decisions `proposed`/`fluid` even if agents recommend locking them — but "fluid" does not mean "ask Lake again"; it means the triad keeps working from its own best judgment until an actual freeze-worthy moment (production write, external publication) arrives.
-   - Do not write external systems until the user has approved exact final snippets for genuinely external/high-stakes writes (a public wiki page, a contract, a production deploy). Ordinary repo/code writes proceed once reviewers clear — that is not an "external system."
-   - Distinguish response-only drafts from repo artifact writes. Creating audit docs, ledgers, JSON evidence files, or other `finance/audits/*`-style support files in the repo is still a write even when no workbook/source code changes occur; if write authorization is unclear, ask Claude for a response-only/Hermes-checkpoint draft first and present a separate approval gate to copy it into the repo.
+**Lock rule.** Agent recommendations are `proposed`; the user agreeing to a description is at most
+`acknowledged`; only the user's explicit manual review of the whole artifact (read the whole deck, ran the
+program path end to end) makes a decision `locked`. This governs *locking/freezing*, not *proceeding*:
+"fluid" means the triad keeps working from its best judgment, not that it asks the user again.
+Record the user's accepted choices in state before drafting from them.
 
-## Domain-specific applications
+## Full sequence (publication/final-freeze mode only)
 
-The autonomous checkpoint sequence (below) applies the same way across domains; these subsections are the pitfalls specific to each.
+For public wiki writes, contracts, production deploys and other stop categories, the round usually
+covers: inventory/scope proposal -> reviewer challenge -> Claude resolution -> pinned source pass ->
+user decision only where it materially changes the artifact -> exact snippets/edits -> focused Codex
+review of the exact text -> one plain go-ahead for the external write -> write -> read back the changed
+artifact. Collapse steps that carry no real decision; never manufacture numbered checkpoints for them.
 
-### Non-code strategy/deck workstreams
+## What a packet contains
 
-Use the same triad protocol for strategic decks, investor narratives, wiki/business briefs, and other non-code artifacts. If the user asks whether the triad is active, or asks to "spin up" Claude-led development before continuing, do not answer from the active profile alone: actually start/attach the Claude lead and Gemini/Codex reviewers, write packets to the workstream state directory, and report only after you have recorded their outputs.
+Every Claude or reviewer packet is self-contained:
 
-For deck/strategy work:
-- Treat Claude as the canonical strategist/drafter, not a code writer; keep all sessions read-only until the user approves draft or file mutations.
-- Give reviewers the governing brief/card links, attachment paths, extracted deck text, transcript excerpts, and the current conversation decision state.
-- Add Claude Design as a fourth lane whenever there is a visible deck/prototype/screenshot artifact or when slide design/legibility is part of the question; provide slide previews, screenshots, brand guardrails, and exact visual-review criteria.
-- Ask reviewers to challenge investor logic, overclaims, TAM methodology, unsupported stats, and whether wording drifts into a forbidden thesis.
-- Ask Claude Design to challenge visual hierarchy, slide density, pacing, legibility, polish, design-system fit, and whether the face copy/talk track split is visually coherent.
-- If any reviewer returns `changes_required`, send a resolution packet back to Claude before summarizing a consensus to the user. After a blocking review, require a narrow closure review before calling the artifact user-ready.
-- When revising decks, protect locked structure: enumerate exact slide headings/order, counts, and fork/shared boundaries in the resolution packet; reject revisions that solve wording while changing slide jobs.
-- Prefer class-level outputs: consensus framing, claims to cut/soften, affected spine slides, open user decisions, and verification needs — not finished slide copy unless requested.
-- Preserve all packets/reviews/resolution in `profiles/<profile>/triads/<workstream-slug>/checkpoints/` and update `state.json` with actual CLI/session outputs.
-- For deck source-sync regressions, distinguish mechanical rebases from judgment gates. If a contiguous notes range is stale, treat it as fork inheritance and rebase the closed range from the live source, but hold any slide whose wording still needs Lake side-by-side review. Before anything is called Lake-ready, run a character-level `data-speaker-notes` diff for the closed range against the source sections; anchor sweeps and required/banned string counts are useful but insufficient for "verbatim" claims.
-- When Lake chooses between options, record the option label, exact chosen wording, layer scope, and whether the result is a deliberate amendment rather than drift. Apply copy/scope rulings to all relevant layers in one edit: face, notes, alt text, hidden metadata, and handoff prompts.
-- For side-by-side voice gates, paste or attach the actual draft text. Do not ask Lake to ratify from a summary, and warn if the pasted historical block contains stale `remaining_gates` that newer decisions have already closed.
-- When a closed narration range needs to become a Claude Design/manual-review package, keep authorship and transport separate. Claude drafts the substantive package; if Claude cannot write local handoff files, ask for a no-write complete file bundle and let Hermes mechanically materialize it, generate hashes, and verify. Scan retired/forbidden strings by **context**: prohibition/checklist/source-map mentions can be expected, while active narration/face-copy occurrences are blockers. See `claude-design-sync` → `references/deck-narration-package-staging-and-upload-gates.md`.
+- workstream, round/label, mode (`read-only`, `draft-only`, `no wiki writes`, `no repo edits`);
+- paths/handles to the source artifacts and prior outputs, and accepted vs unresolved decisions with
+  their current status (`proposed` / `acknowledged` / `locked`, rendered from
+  `hermes handoff decisions`);
+- the required output (exact snippets vs analysis only), prohibited claims, privacy/publication limits;
+- for reviewers: the specific adversarial focus (overclaim, missing evidence, source drift, scope
+  violation, public/private boundary) and a reminder to review Claude's proposal, not redo the task.
 
-See `references/deck-pitch-drafting-and-convergence-gates.md` for a concrete deck-strategy triad pattern and wording pitfalls from the Magi pitch-deck workstream. See `references/deck-pitch-drafting-and-convergence-gates.md` for the checkpoint-049 lesson on rejecting revisions that fix reviewer wording but drift locked slide structure. See `references/deck-pitch-drafting-and-convergence-gates.md` for read-aloud synthesis convergence packets, ratify-first gates, and quota-blocked Gemini/agy no-verdict handling. See `references/deck-pitch-drafting-and-convergence-gates.md` for the CP066 pattern: Return Packet-first synthesis, dual-spine P/S vs O/I handling, compact Lake decision packets, and Claude misroute-warning recovery. See `references/deck-pitch-drafting-and-convergence-gates.md` for the follow-on pattern after Lake approves a compact path: scoped ratification records, read-only Claude application packets, all-slide fork maps, no-verdict waiver hygiene, and blocker-clearance review. See `references/deck-pitch-drafting-and-convergence-gates.md` for the pattern where a newer slide-walk source supersedes a previously verified Design narration file: freeze stale narration swaps, checkpoint the new source range, ratify only the user-approved slides/items, and defer the rest until slide-specific work.
+**Full fidelity, handle-first.** Complete means the reader can reach the whole source losslessly, not
+that the packet carries the bytes. Relay the user's authoritative message, Claude's checkpoint, both
+reviews, Design paste-backs, decision ledgers and current artifact text by readable path when the
+receiving lane can open it; inline verbatim only when it can't. Never let a "suggested handoff" or
+summary stand in as the authority: label summaries `NON-AUTHORITATIVE INDEX` and complete sections
+`AUTHORITATIVE VERBATIM SOURCE`. A path the lane cannot read is worse than a summary: smoke-test it
+from that lane's workdir, or `--add-dir`/copy the bundle into an allowed workspace, or inline. A packet
+must not carry large verbatim chunks of a body it also links. (The pre-dispatch order and the rule
+never to paste `hermes handoff show` stdout are in `persistent-agent-triad`.)
 
-### Ledge Wheel / game-design cycle workstreams
+**Code and command packets:**
 
-Use the same triad protocol for delicate Magi/Ledge Wheel game-design work where the artifact is a conceptual cycle or vocabulary refinement rather than code. Before routing proposals, pull the broader cycle context (Cycles hub, Attribute, Modalities, Expressions, Role, Element, Ideals, Dimensional, Divine Aspects, relevant expression-cycle WIP/handoffs) in addition to the immediate handoff and color cards. Make the packet's trust hierarchy explicit: color cards > cycle body/structural cards > live Open Work > word-banks.
+- Separate characterization tests from requirement-conformance tests before reporting results. An assertion that confirms a known undesirable behavior can pass while the requirement fails; label each scenario's oracle (approved requirement, proposed invariant, or implementation formula) and report its architectural verdict separately from the green test count. Count explicit assertions separately from imports/setup expressions, because successful unit outputs can include both. For interpreters that can exit zero with failed imports or unreduced terms, require a functional value probe and negative controls; if evaluation halts at the first error, verify reached-expression counts so truncated execution cannot look like a complete pass.
 
-For Emotion Cycle work, watch the specific pitfall that **charge is not heat**: Lake's directive that every color carry full emotional charge does not mean every pole should become hot/Rha-like. Pfi/Quae/Vei can carry cold, sharp, tense, high-stakes felt affect. The durable filter is **felt affect vs standing state/trait/virtue/faculty/status**, not hot vs cold. Mirror-symmetry is a diagnostic, not proof that both poles must share temperature or arousal.
+- For defensive security/audit packets, bind every finding to the audited commit and separate **repository risk** from **deployed exposure**. Before calling anything production-exposed, verify the serving path read-only (service unit -> working directory -> remote/HEAD -> flag names) and record when the deployed tree is a different remote, detached head, dirty worktree, or older commit; otherwise mark deployed-impact claims conditional.
+- Phrase exposed credential findings as evidence, not liveness proof: use `live-format credential material; operational validity untested` unless the owner confirms current use or a strictly authorized read-only prod check proves the application loads it. Never test provider keys from an audit.
+- When comparing an external assurance report, first bind its audited SHA and re-pin citations before merging findings; commits between the report SHA and current target can invalidate line numbers, mechanisms, and severity.
+- Treat external verifier transcripts and generated findings as potentially secret-bearing until redaction regexes are validated against the actual token formats seen in the repo. Finish redaction and fixed-string secret sweeps before any Discord, GitHub issue, PR, or vendor disclosure.
+- Include `git status --short` and package untracked files explicitly (full contents or
+  `git diff --no-index /dev/null <file>`); plain `git diff` omits new files, so reviewers miss
+  load-bearing modules and tests. Pair `.cs`/`.meta` and similar companion files.
+- Label diff polarity. In `git diff main wip`, `-` is main and `+` is WIP; write `main:` / `WIP:` on every
+  quoted hunk and verify surprising classifications against live source.
+- Make audit sections mechanically executable against the final artifact: run the exact `bash -n`,
+  sentinel, dangerous-action, privacy and expected-count commands before dispatch; keep dangerous-action
+  greps separate from expected literal counts; don't let audit prose inflate the counts it checks. A
+  reviewer-caught audit mismatch is `changes_required` even when the script is otherwise safe.
+- Inspect programmatically generated packets for quoting/heredoc failures before routing; malformed
+  evidence gets rerun and re-routed through Claude, not waved through.
+- For timeout, deadline, retry, lock-hold, or transport-budget slices, distinguish the model from real
+  wall-clock behavior in the packet: inspect the installed library/source path that enforces the timeout,
+  probe the actual timeout class when feasible, and ask reviewers whether waits are re-armed inside the
+  library. If a fix makes a narrower contract honest instead of implementing a deeper transport rewrite,
+  add specs that fail on the old overclaim and list the deeper rewrite as a follow-up.
+- For policy/configuration hardening, require lifecycle coverage and a state-transition matrix, not only helper tests: distinguish absent policy, explicit empty denial, failed observation and nonempty authorization, and test the consuming agent with a nonempty inherited/default chain. See the policy-hardening checklist in `references/code-slice-schema-and-mod-review.md`.
+- For long prompts use a file or the CLI's stdin/session mechanism, never `tool -p "$(cat packet.md)"`.
+- Write state/recovery notes with a file-write tool or Python, not shell `echo`/heredocs containing
+  backticks or `$()`.
 
-See `references/creative-strategy-voice-calibration-and-decision-comparison.md` for the concrete Ledge Wheel cycle-design triad pattern, including source-read order, reviewer questions, and the slot-15 charge-vs-heat lesson.
+For deck/design packets, restate the current slide order, slide jobs, fork/shared boundaries and
+do-not-regress decisions in the authoritative bundle, and reject revisions that polish wording while
+drifting them.
 
-### GM / tabletop session-planning workstreams
+## Handling verdicts
 
-Use the same triad protocol when Lake asks for Claude-triad help planning a tabletop session from Magi Archive cards. Treat Claude as the canonical GM-plan author, reviewers as source/continuity/playability challengers, and Hermes as the relay/state manager. Write a source bundle and runnable session checkpoint under the workstream `checkpoints/`, verify the files from Hermes, then route Codex/agy review before calling the plan final. If the planning deliverable is **wiki plan cards plus Foundry prep**, ask Claude for local unpublished card bodies and an asset manifest first; keep Magi Archive publishing and Foundry mutations as later explicit gates. Pair the GM-plan package with a `reuse / verify / generate` asset manifest (use `foundry-vtt-asset-operations`) so scene/actor uncertainty is tracked without forcing asset generation. If a reviewer returns `changes_requested`, route the exact notes back to Claude, verify the revised files, then run a narrow closure review before saying the package is Lake-ready. If Claude Code MCP reads are blocked by print-mode permission prompts, resume the same Claude session with a narrow read-only MCP `--allowedTools` allowlist and `--permission-mode bypassPermissions`; keep MCP write/update/delete tools out of scope. For current Codex exec, prefer the accepted `codex exec --json --sandbox read-only --skip-git-repo-check -C <workdir> -o <review.md> - < <packet.md> > <events.jsonl>` shape rather than probing unsupported approval flags; if `resume` rejects `-C`/`--sandbox` in this CLI version, use the help-verified `codex exec --skip-git-repo-check --sandbox read-only --json -o <review.md> resume <thread-id> - < <packet.md>` shape and inspect stderr before recording no-verdict. Record agy quota exhaustion as `no_verdict`/waived, not approval. See `references/gm-campaign-session-planning-and-review.md` for the concrete pattern from the Butterfly Galaxii Session 15 planning loop, including reviewer focus and compression-path pitfalls. For post-session review prep after a log is complete, see `references/gm-campaign-session-planning-and-review.md`: compare the published log against the plan parent plus runnable subcards, treat intentional sequel hooks as carried-by-design divergences rather than failures, ask Lake for rating/canon/spotlight answers, and wait before final review-card authoring.
+- **Keep verdict scope attached to its primary text.** Before promoting a child summary to closure, read the controlling reviewer output and adjudication for the exact artifact revision; an evidence-honesty audit or documentation-note `closed` does not clear code blockers or deferred tracks. Report these statuses separately, because a narrower passing audit can otherwise be mistaken for overall approval.
+- **`changes_required` is controlling** even when the other reviewer approves; don't average verdicts.
+  Verify load-bearing reviewer claims directly, route the notes back to Claude for a resolution that
+  addresses or explicitly disagrees with each issue, then run a narrow closure review. No consensus
+  summary goes to the user until controlling issues are resolved or genuinely need the user.
+- **Mechanical repair tails close by anchor/diff, not another full external gate.** When valid reviewer
+  lanes have already found blockers on a byte-bound artifact and the next revision only applies their
+  named mechanical fixes (stale labels, ledger/index rows, formatting, line locators, score-invariant
+  wording), create a superseding checkpoint from the reviewed bytes, record each repaired anchor, and run
+  programmatic stale-string, formatting and invariant sweeps plus a narrow anchor/diff reconfirmation. Do
+  not rerun Codex/agy or a full-file review merely because the bytes changed; rerun external lanes only
+  when the patch changes substantive claims, scores, rules, authorization, source interpretation or public
+  write scope. If the repair adds a ledger or self-audit section, update that section's own index/counts in
+  the same patch and re-sweep self-count and round-identity wording, because ledger prose easily
+  contradicts the repair it certifies.
+- **Material lane splits get reconciled, not churned.** When both lanes returned valid verdicts but
+  disagree on the dispositive interpretation, do not re-run reviewers just to fish for consensus. Write a
+  short reconciliation record that binds the artifact and both reviews by sha/bytes/lines, separates lane
+  consensus from the pivot split, adjudicates the pivot or states exactly what ruling is missing, preserves
+  nonclaims and gates, and recommends only the narrow next step. A blocking lane remains controlling until
+  the reconciliation explicitly sustains or rebuts each blocker, or a focused correction plus closure review
+  resolves it.
+- **Split settled work from expanding blockers before the review loop traps the branch.** After repeated
+`changes_required` rounds, if one slice is closed but new blockers keep expanding into another subsystem,
+stop for a scope decision instead of forcing another technical round. If the user chooses to split, first
+write a split-scope plan: preserve the full-tip anchor branch/tag, create the follow-up branch before
+subtracting work, identify mixed commits that need path-scoped removals instead of whole-commit reverts,
+prove subtractive diffs/reverts apply cleanly, and make the slice-A review packet lead with explicit
+nonclaims so reviewers do not block it on deliberately deferred slice-B work. If a supposedly narrow
+closure round surfaces a third distinct ordering/race defect in the same subsystem, stop for an
+architecture/scope decision instead of dispatching another point fix; repeated race blockers usually mean
+the invariant needs a shared epoch/liveness model across the subsystem, not another guard at one call site.
+- **Design/authorization packets need byte-bound closure before the user is asked to act.** When an
+  artifact is a decision surface for a later implementation, execution, publication or other gated action,
+  bind the packet by sha/bytes/lines, keep explicit status flags (`text-only`, `not authorized`, `not
+  implemented`, `selects nothing`), and do not ask the user to authorize the gated action until all required
+  lanes are blocker-free on the same bytes. If one lane approves and another blocks, patch only the decision
+  packet and reroute the exact revision; an approval on older bytes is stale.
+- **Fix narrow defects in hash-bound artifacts by supersede-by-reference when needed.** If reviewers or a
+  reconciliation already cite an artifact by sha, bytes, line numbers or exact text, avoid in-place edits
+  that invalidate the reviewed bindings. Prefer a checkpoint-local correction/addendum that binds the old
+  bytes, states the superseding text, preserves the original nonclaims, and routes a focused review asking
+  only whether the named defect is resolved without new claim or scope drift. Edit in place only before the
+  artifact is review-bound or when every downstream binding can be cleanly rebased.
+- **Authorization/scope blockers are real decision points.** If a reviewer says an already-run action
+  exceeds, lacks, or conflicts with the recorded authorization, do not infer retroactive permission or
+  paper it over as approval. Ask the user to disposition the exact scope, record the answer as a small
+  bound artifact/addendum, and reroute the same artifact for closure; the blocker is about evidence and
+  authority matching the claim, not about whether the command already happened.
+- **`approve_with_notes`:** classify each note. Blocking or `recommended_before_commit` items get
+  resolved; a note exposing real ambiguity gets a small Claude revision and a quick closure so the file
+  the user receives is the file reviewers approved; ordinary polish is recorded as carry-forward and must not
+  expand a scoped branch late.
+- **No verdict.** Quota exhaustion, timeout, empty or malformed output, path-not-in-workspace, a stale or
+  off-topic review, or an error envelope without a complete current-topic verdict is `no_verdict`, never
+  approval or rejection. A complete verdict inside an error envelope is advisory until one bounded,
+  no-tools confirmation in the same conversation restates its verdict and blocker status; count a matching
+  confirmation as `usable_with_transport_caveat`, not clean transport, even if its envelope also reports an
+  error. Do not loop confirmations when the complete matching response is already captured.
+  For a genuine `no_verdict`, save the raw output and lane ID and retry once with a compact self-embedded
+  packet in the same thread.
+  For a low-risk internal slice, proceed on the remaining reviewer(s) and note the gap; the user has a
+  standing waiver to proceed on Codex's verdict when the Gemini/agy lane is blocked (label it
+  `waived/no_verdict`). Ask the user about a missing lane only for high-risk, final or external-write scopes.
+  Transport detail: `persistent-agent-triad/references/reviewer-transport.md`.
+- **Stale approvals.** A source change after approval (a screenshot-driven fix, a post-review patch)
+  makes the earlier approvals stale: send a focused delta review. An unchanged artifact is not re-reviewed.
+- **Validate grounding before crediting a verdict.** Claude/Codex/Gemini outputs are analyst reports.
+  Spot-check load-bearing claims with primary tools (MCP `get_card`, file reads, `git`/`gh`) before
+  recording durable state or presenting a conclusion. For code reviews:
+  1. Bind the review to the exact source revision and check its cited identifiers and quoted lines.
+     Distinguish stale line numbers for real code from invented methods, tables or tests.
+  2. If an approval relies on reconstructed or nonexistent code, mark the affected verdict
+     `no_verdict/ungrounded`; retain independently verified findings, but do not count the approval.
+  3. Recover in the same persistent lane with an actual source re-read. Require a small set of exact,
+     load-bearing quotations with current path/line anchors before a fresh verdict, and verify those
+     quotations against the frozen source. If sources remain inaccessible, report the lane unverified.
+  A no-tools restatement can confirm transport consistency, not source grounding: repeating a verdict
+  cannot repair a review that never read the implementation.
 
-## Checkpoint sequence
+## Closing a round
 
-**Default (routine work): autonomous convergence, no numbered ladder.** Claude proposes → reviewers challenge → Claude resolves → repeat until clear → implement/write directly. Collapse inventory/resolution/source-pass/draft-authoring into however many rounds the actual work needs; do not manufacture separate named checkpoints for steps that have no real decision in them. Ask Lake only for a decision that materially changes the artifact and has no defensible default — not as a routine step between reviewer clearance and writing.
-
-### Full 9-step sequence (opt-in — publication/final-freeze mode: public wiki writes, contracts, production deploys, or anything else in principle 1's stop categories)
-
-1. **Inventory packet** → Claude classifies the source universe and proposes scope.
-2. **Reviewer packet** → Gemini/Codex challenge overreach, missing evidence, privacy/publication risks.
-3. **Resolution packet** → Claude integrates reviewer feedback and names remaining decisions.
-4. **Source-pass packet** → Claude synthesizes pinned source/card/transcript reads.
-5. **Decision gate** → Hermes asks the user only for decisions that materially affect the next artifact.
-6. **Draft-authoring packet** → Claude writes exact snippets, not just strategy.
-7. **Focused Codex review** → Codex checks the exact snippets for unsupported claims, unsafe wording, and scope violations.
-8. **Final user-review packet** → for genuinely external/high-stakes writes only, present the cleaned snippets and wait for explicit go-ahead (a plain "yes" suffices; `APPROVE`/`REVISE [Draft]`/`HOLD [Draft]` remain available for when Lake wants to name a specific draft, not a required response shape).
-9. **Write + verify** → perform writes and read back the changed artifacts.
-
-## Packet construction rules
-
-### Full-fidelity relay rule
-
-Default to **source-complete, handle-first when readable**. Accuracy and completeness outrank token efficiency in this profile — but "complete" means the reviewer can reach the whole source losslessly, not that the packet must carry the bytes. Inline verbatim text when the receiving lane cannot read a path; otherwise relay the handle.
-
-- Include the full raw text of Lake's authoritative message, Claude checkpoints/resolutions, Codex/Gemini reviews, Claude Design paste-backs, locked decision ledgers, narration/transcript passages, and current artifact text whenever they affect the next decision. Do **not** send only a "suggested handoff," paraphrase, or executive summary as the authoritative relay.
-- If a packet would be too large for a shell argument or one prompt, write the complete sources into checkpoint files and name them in a short index. The index is navigation only; the attached/verbatim source files are the authority.
-- Prefer **source-handle relay** over inline duplication whenever the downstream CLI can read local files: capture the complete response/artifact once, pass a stable path or message/session selector, and instruct the next agent to read it directly. This avoids Hermes re-reading/re-emitting the content, keeps Hermes context cleaner, and reduces relay token burn. Be precise: the receiving model still spends tokens on whatever content it actually reads; only the relay/control-plane duplication is avoided.
-- For reviewer/Claude CLIs that may not see Hermes profile paths, either copy the complete source bundle into an allowed `--add-dir` workspace or inline the relevant full text. A path reference that the child agent cannot read is not a valid full relay.
-- Label summaries as `NON-AUTHORITATIVE INDEX`. Label complete raw sections as `AUTHORITATIVE VERBATIM SOURCE`. Downstream agents must resolve conflicts in favor of the verbatim source and latest Lake decision, not the summary.
-- When context compression or UI display pressure forces a compact chat response, preserve the full packet/review/resolution on disk and ask Claude to write the Lake-facing response from that full bundle; Hermes relays Claude's text verbatim rather than re-summarizing.
-- For deck/design work, repeat the latest locked slide order, slide jobs, fork/shared boundaries, and do-not-regress decisions in the authoritative bundle. Reject outputs that improve local wording while drifting those locks.
-
-### Operational relay procedure (`hermes handoff`)
-
-The claudetriad profile has a concrete pipe for the rules above. Use it rather than
-re-implementing relay by hand. **Run these in order before dispatching any packet.**
-
-```bash
-# 1. Capture the authoritative body ONCE, exactly as stored. Prints one line: the path.
-hermes handoff capture --workstream <slug> --label cp0NN-claude
-#    --session <id> and --message-id <messages.id> select explicitly;
-#    omitted --session resolves the most recent session and echoes the id to stderr.
-
-# 2. SMOKE-TEST READABILITY FROM THE RECEIVING LANE'S OWN WORKDIR, before dispatch.
-#    A path the reviewer cannot open is worse than a summary: the lane reviews
-#    nothing and reports back confidently.
-hermes handoff show <path>
-#    Record ONLY: lane=<claude|codex|agy> workdir=<path> path=<path> show_rc=0
-#    NEVER paste this command's stdout — see the rule below.
-
-# 3. Render current decision status into the packet (see below).
-hermes handoff decisions --workstream <slug>
-
-# 4. Finish all other packet content. Nothing may be edited after step 5.
-
-# 5. LINT LAST — the final action before dispatch.
-hermes handoff lint --strict --path <packet-or-doc>   # non-zero exit blocks dispatch
-```
-
-> **Never paste `hermes handoff show` stdout into a packet.** Its stdout *is* the
-> protected body; pasting it re-inlines exactly what the handle exists to keep out of
-> Hermes' context, logs, and downstream prompts — defeating D1 and D3 at once, and
-> leaking full profile/review bodies. Readability proof is metadata
-> (`lane=… workdir=… show_rc=0`), never content. The same applies to "verbatim command
-> output" in evidence sections: that means test/build/status output only.
-
-> **`lint --strict` must be the last action before dispatch.** Strict lint only proves
-> something about the artifact actually sent. If the packet is edited after linting —
-> including to add decision status — rerun it.
-
-Rules that make this load-bearing rather than decorative:
-
-- **Capture once, relay the path.** Do not read the body into Hermes' context and
-  re-emit it. Hermes' context growth is itself a compaction/drift source.
-- **A packet must not contain large verbatim substrings of a body it also links.**
-  If both are present, the handle is decorative and the token cost is unchanged.
-- **If the lane cannot read the path** (step 2 fails), fix it before dispatch: pass
-  `--add-dir <artifact-dir>` for Claude Code (or the lane's equivalent), copy the
-  bundle into an allowed workspace, or fall back to inlining. Never dispatch a path
-  that failed its smoke test.
-- **`lint --strict` is mandatory at dispatch**, not advisory. Plain `lint` is for
-  mid-draft editing; strict is what stops an over-budget artifact from eating a
-  reviewer's window. A warning nobody must act on gets ignored.
-
-### Decision status must be rendered inline
-
-Every packet that references a decision must show its current state, because
-`acknowledged` is routinely mistaken for `locked`:
-
-```text
-DECISION STATUS (from `hermes handoff decisions`)
-  proposed      deck-slide4-layout        — NOT binding, agent recommendation
-  acknowledged  narration-split           — NOT binding, Lake has not reviewed the artifact
-  locked        slide-order               — [reviewed: read the full deck 2026-07-18]
-```
-
-`locked` requires a recorded `review_event` in Lake's own words naming what was
-reviewed or executed — "read the full deck", "ran the program end to end". Record it
-with `hermes handoff decide <id> --status locked --review-event "<Lake's words>"`;
-the command refuses `locked` without one. An agent recommendation, or Lake saying
-"sounds good" to a description, is `proposed`/`acknowledged` and stays fluid.
-
-Every packet should be self-contained:
-
-- Workstream name and checkpoint ID.
-- Mode: e.g. `read-only`, `draft-authoring only`, `no wiki writes`, `no repo edits`.
-- Paths to prior outputs and source artifacts.
-- Accepted user decisions and unresolved decisions.
-- Required response heading.
-- Required output schema/sections.
-- Prohibited claims and publication/privacy constraints.
-- Whether to produce exact snippets or only analysis.
-- For code-review packets, include `git status --short` and explicitly package untracked files. Plain `git diff` omits new files, so reviewers can miss load-bearing implementation modules or tests unless you include full file contents, `git diff --no-index /dev/null <file>` output, or an equivalent artifact.
-- For exact command/script packets, make the audit section mechanically executable against the final artifact. Run the exact `bash -n`, sentinel, dangerous-action, privacy, and expected-count commands locally before reviewer dispatch. Do not let audit prose quote literals that the audit counts unless the expected count includes the note itself; split dangerous action greps from expected read-only table-name/literal counts. If reviewers catch an audit mismatch, treat it as `changes_required` even when the script behavior is otherwise safe.
-- For stale-branch / WIP re-triage packets, label diff polarity explicitly. In `git diff main wip`, `-` lines are current main and `+` lines are WIP; do not ask reviewers to infer this from command order. For every quoted hunk, write `main:` / `WIP:` labels and verify surprising classifications against the live source before recommending branch archive/delete.
-- Make reviewer packets self-contained when the cited artifacts live outside the reviewer CLI's allowed workspace (for example Hermes profile checkpoint paths under `C:/Users/.../AppData`). If a reviewer reports “path not in workspace” or returns a malformed/partial review because it could not read artifacts, do not count that as a valid review; reroute with the diff, verification summary, and final git state inlined in the packet or copied into an allowed temp/workspace path.
-
-For long prompts, write the packet to a file or use a CLI-supported file/session mechanism rather than embedding it in a shell command argument. This applies even when the CLI supports `-p`: avoid `tool -p "$(cat packet.md)"` for large review/resolution packets because shell/Node wrappers can hit argument-length limits. Current claudetriad Gemini-lane transport is Antigravity `agy` via `antigravity-agy-worker.sh`: direct stdin failed in verification (`agy -p '...' < packet.md` timed out), so pass an explicit absolute packet-file path in the prompt, use `--mode plan --sandbox --output-format json`, and resume with `--conversation <conversation_id>` when available. There is no `--list-sessions` equivalent; preserve the JSON `conversation_id`. Claude/Codex may still use stdin where their CLIs support it. For Codex reviewer continuity, preserve the JSONL `thread_id` / session id and resume it for closure reviews. Option placement is version-sensitive: prefer `codex exec --skip-git-repo-check --json -o <review.md> resume <thread-id> - < <packet.md> > <events.jsonl> 2> <stderr>` and add sandbox/cwd/approval flags only if that CLI version's `codex exec resume --help` accepts them. If `exec resume` rejects `-s`, `-C`, or `-a`, do not keep retrying malformed commands; keep the packet explicitly read-only, omit unsupported flags, and record the accepted invocation. If the workstream directory is outside a trusted git repo, include `--skip-git-repo-check`; a trusted-directory failure is transport/setup friction, not a reviewer verdict. Inspect stderr and retry before recording no-verdict. If Codex stderr reports `refresh_token_reused`, `token_expired`, or inability to refresh the access token, ask the user to run `codex login` (or logout/login) and then retry the same saved thread; this is auth setup state, not a reviewer verdict.
+- Claude authors the final user-facing wording from the full bundle (pass `approve_with_notes` blocks and
+  questions back in a read-only closure packet); Hermes relays it verbatim, adding only mechanical notes.
+- Read back files/results before telling the user a stage is complete; a reviewer's self-report is not the
+  artifact. After a workdir boundary (packets under the Hermes profile, Claude running in a repo), check
+  that the files exist and the key evidence holds.
+- Match closure to the requested deliverable, not merely the reviewed checkpoint. When the task is to
+  update a live control pack, verify that accepted findings reached every affected tracker, index,
+  disclosure and candidate artifact before calling the update complete; an approved source packet does
+  not update its consumers. Finish already-authorized local propagation without another permission
+  question, keep unapproved external writes separate, and explicitly name any deferred targets.
+- If parallel attempts produced competing specs/plans, pick a canonical base, have Claude reconcile
+  material deltas, add a `SUPERSEDED` banner to the other, update state, and report one path.
+- If a persisted Claude session ID is rejected, look for newer result artifacts first; otherwise start a
+  new Claude run from a self-contained packet and record the replacement ID. Hermes does not become the
+  substantive writer.
+- Update `state.json` with verdicts, paths, lane IDs and next steps. Record the user's corrections
+  (e.g. "AIRIS-like traces, not AIRIS integration") as draft constraints immediately so later agents
+  inherit them.
+- When the wiki is the planning surface, local checkpoint files are working artifacts; publish the
+  reviewed plan as the canonical card instead of leaving it local.
 
 ## Source-grounded drafting discipline
 
-- Separate public-facing snippets from internal provenance/source notes.
-- Cite commit SHA + file path + line anchors when available.
-- Use conservative maturity labels. Source code/config may justify `Implementation-backed`, but not `live`, `deployed`, `production`, or `Operational` unless a live/deployment check was performed.
-- Suppress local filesystem paths, credential-card names, internal-only card paths, unpublished/private repo names, and private meeting/transcript details from public snippets.
-- Avoid unsupported negative claims like “not integrated with X” unless a source pass actually established that absence.
-- When a user says a repo/tooling family is future work, encode that as scope control in the draft, not as a broad technical impossibility.
+- For multi-meeting transcript audits, key every citation by meeting, speaker and sentence-start timestamp before generating evidence windows; time offsets recur across meetings, so timestamp-only extraction can silently attach the wrong source. Verify reviewer quotes against the raw bodies, not merely generated windows, and reject quotations absent from the source even when a reviewer supplies precise-looking anchors.
+- Before classifying transcript advice or assent, read the surrounding exchange and preserve its hedge, object and scope. Distinguish a question never asked from one asked but unresolved; do not extend agreement to an adjacent proposal or turn a requirement to prove demand into evidence that demand exists. Keep an uncertain referent unresolved rather than creating a user commitment from inference.
 
-### Public wiki card finalization loop
+- For next-phase plan/handoff artifacts that connect existing workstreams or lanes, start with a bounded current-file research pass before drafting: repo docs, evidence dirs, current checkpoints and source files that the receiving lane can read, not prior chat/session history unless explicitly authorized. Build a source ledger of already-settled decisions versus genuinely open questions, then route the byte-bound proposal through Codex+Gemini before calling it reviewed or asking for implementation authorization.
+- Separate public-facing text from internal provenance notes. Cite commit SHA + path + line anchors.
+- For vendor-facing capacity or hardware briefs, classify every benchmark before it becomes a sizing claim: substrate-specific results (e.g. trie/index engine capacity), live-service capacity, batch throughput, and storage-footprint estimates are different classes. Do not phrase one class as a replacement for another; mark derived network/storage figures as illustrative unless benchmarked on the target workload.
+- Conservative maturity labels: source/config can justify `Implementation-backed`, not `live`,
+  `deployed`, `production` or `Operational` without a live check. Bridge code with stub-backed tests is a
+  `prototype bridge` / `source-level bridge`, not a working integration.
+- Keep local paths, credential-card names, internal card paths, private repo names and private meeting
+  details out of public snippets. Treat README prose as context, not citable fact.
+- No unsupported negative claims ("not integrated with X") unless a source pass established the absence.
+  When the user says something is future work, encode it as scope, not impossibility.
+- Architecture specs anchor to the runtime call path actually used, not a similarly named helper; ask
+  reviewers whether sentinels can be swallowed by broad `except`, fallback chains or retry paths.
+- Production go-live plans: reviewers challenge every read and restart path, not only the write hook.
+- When one part of a spec is settled and another keeps expanding into new subsystems, present a split.
+- When an upstream/reference pull lands after a checkpoint, write a short pull note (commits, maturity
+  implications) and route it with the revised checkpoint to the same reviewers.
+- An umbrella planning session that grows several tracks stays the owner of spec/state/decisions and
+  issues bounded per-track handoff packets (goal, owner lane, scope, non-goals, authority, artifacts,
+  verification, return format) rather than turning into an implementation session.
 
-When reviewing public wiki cards, use a one-card-at-a-time loop: source discovery → Claude/Codex/Gemini review → Lake feedback → exact edit packet → user approval → write → read-back verification. Do not proceed to the next card family until the current one is closed or explicitly held.
+## Recovering a round after the worker dies
 
-Before moving from one reviewed card family to another, consider whether the session produced reusable editorial lessons. If it did, route a small checkpoint to update the class-level editorial guidelines / feedback ledger before starting the next topic. The guidelines should be human-readable for editors and checklist-shaped enough for AI reviewers; the detailed per-card feedback record belongs in a child ledger, not in the main guidelines. For Hyperon Wiki, this pattern is documented in `wiki-source-triangulation` → `references/hyperon-editorial-guidelines-port-and-ledger.md`.
+A reboot or killed lane loses the transcript but **not** the artifacts. Recover from disk, never from memory
+or `chat_history_lookup`:
 
-- Scope the pass to substantive public cards of type `Draft`, `Published`, and their child/subcards. Use Index/navigation cards as context; avoid substantive Index rewrites after human authorship has been verified. Cosmetic cross-links or Primer/Deep Dive navigation fixes are acceptable if approved.
-- Standard Draft/Published article bodies should use the discussion section as a titled inclusion: `{{+discussion|titled;title:Discussion}}`. This is encoded as loose editor guidance in `Draft+*type+*default` and `Published+*type+*default`; do not regress new cards to bare `{{+discussion}}`.
-- Keep `RawData` links and internal editorial pipeline terms out of public Draft/Published prose. Link to public publication/source cards when they exist; otherwise use source titles in plain prose rather than exposing RawData cards.
-- Do not merely soften disputed claims. Investigate them against wiki source cards and local repositories/reference folders, then classify them as verified implementation, adjacent/partially verified, design-stage/proposal, historical, paused, or unverified.
-- Avoid `under development` unless current, concrete evidence supports it. A design note, architecture synthesis, or planning question is not enough.
-- Verify on-ramp links and manual TOCs: Primer/Tutorial links must point to real non-virtual cards, and every `href="#fragment"` needs a matching anchor.
-- Recheck stale `wiki gap` claims before preserving them; if a source/publication card now exists, name the specific remaining gap instead.
-- When a Primer / Tutorial / on-ramp card is being created or reorganized, do not settle the outline from agent editorial synthesis alone. First run a documented on-ramp source pass across existing tutorials, examples, publication introductions, RawData expert explanations, study-group/transcript material, and relevant repos; then map each proposed Primer section to one or more source-backed explanations or examples.
-- Treat broken tutorial/example links as source-discovery problems, not just link-cleanup bugs. Search likely current repos and legacy/archived surfaces for the intended example, HTTP-verify any replacement URL, and decide whether the recovered example belongs in Primer, Deep Dive, or both with different framing.
-- If reviewers return `changes_required`, verify load-bearing reviewer claims directly before state updates, then send a resolution packet back to Claude; do not summarize a consensus until the controlling issues are acknowledged and resolved or explicitly gated for Lake.
-- Treat a Codex/Gemini `changes_required` on editorial precision as controlling even when the other reviewer returns `approve_with_notes`; require Claude to produce a `TRIAD_RESOLUTION` that upgrades/downgrades each issue explicitly before moving to an exact edit packet.
-- When exact edit packets will follow a review, require a read-only "old_string readiness" pass first: full raw target reads, family-wide stale-string search, rendered-link checks, and routing checks (Draft/Published/proposal) before drafting old_string/new_string pairs. Include current-source checks only for the facts you will actually claim; do not turn a Cargo.toml/member check into a README/build-success claim.
-- Treat an exact edit packet as its own reviewable artifact. If Codex/Gemini find wording/source blockers after Claude drafts old_string/new_string pairs, route a resolution packet back to Claude before presenting choices to the user. A narrow follow-up review is enough when only one revised edit needs confirmation.
-- For public wiki family edits with ambiguous `RichText` subcards, present the routing decision as a visible plain-text approval gate (for example direct `update_card` by precedent vs conservative `+proposal`) rather than silently choosing. Keep the full exact packet in a local checkpoint and show the user compact `Q=A/B` choices with recommendations.
-- When updating state/recovery notes from shell, avoid `echo`/heredoc content that contains backticks or `$()` unless quoted safely; prefer `write_file`/Python file writes so reviewer session IDs and Markdown code spans are not interpreted by the shell.
-- When closing human/editorial comments, distinguish **link existence** from **substantive resolution**. HTTP 200 only proves a URL loads; if the comment says an example/tool “does not lead to any page” or is not useful, also verify exact URL casing, read enough of the target to know what it is, and avoid claiming it resolves more than the target supports. Preserve the comment-resolution summary as a local Lake-review note unless Lake explicitly approves a public discussion reply.
-- For tutorial/playground/run-it-now claims, test the exact command or endpoint before allowing it into public prose. If the exact run path fails, the write packet should say only what is verified (for example: source file and checked-in expected outputs are public) and move runtime enablement to a separate deferred infrastructure task. Do not let a source-backed example become a broken beginner instruction.
-- Before marking a prior card update as resolving an external comment, re-read the live target card and verify the exact additions are present; do not rely on local apply reports alone. Reviewer challenges that force this readback are blocking until satisfied.
-- Machine-check exact edit packets before approval: extract `old_string`/`new_string` pairs, confirm each `old_string` matches the current raw card exactly once, apply them to a local projected copy, and scan the projected card for known forbidden/overclaim phrases. Preserve exact raw encoding: smart quotes, HTML entities, and nonbreaking spaces can make a reviewed `old_string` miss even when the prose looks identical (for example straight quotes around `sinking` vs raw curly quotes, or two normal spaces where the raw card has `U+00A0`); fix the specific `old_string` from a raw fetch rather than broadening the match.
-- After reviewer approval-with-notes, revise the **local Lake/user review packet** before presenting it. Watch for claims that accidentally overstate scope, such as “comment resolved” when only the public content body is fixed while the original `+discussion` comment remains. Use wording like “content-side resolution” unless a public discussion reply is explicitly approved.
-- Treat broken example/tutorial links as exact-link evidence problems: verify case-sensitive blob and raw URLs, inspect whether the linked target actually answers the label’s promise, and patch only the minimal href/label text needed. Do not infer pedagogical sufficiency from HTTP 200 alone.
-- Do not update `+last_verified` for wording or link-casing cleanup. Reserve it for fresh source/status verification of the underlying implementation claim.
+- **Trust the machine-readable dataset over the prose.** If the artifact has a companion decisions
+  `*.json`/`*.csv`, that is the source of truth; diff every count and label in the prose against it. An
+  interrupted revision pass characteristically leaves **prose drift** — sections still carrying pre-review
+  wording for rows the dataset already corrected, including claims the reviewers explicitly overturned.
+  Patch the prose toward the dataset, not the reverse.
+- **Re-hash before quoting any prior sha.** The file on disk is usually *newer* than the hash in your
+  context, because the dead worker revised it after its last report. Recompute and bind reviewers to live bytes.
+- **Label self-audit as self-audit.** Fixing drift yourself is not a verdict. Record it as its own round with
+  an explicit "no new reviewer lane" note, keep status *awaiting closure review*, and keep a pre-edit byte
+  copy (`*.pre-<round>-fix.bak`) whose sha is cited in the artifact's review history.
+- **Re-verify environment claims instead of carrying them over.** Pins, structure counts and mutation
+  footprints asserted before the reboot are historical. Re-read them read-only and record the
+  re-verification as a table; if a pin still matches, say the gate "still holds as written" but must be
+  re-checked immediately before any write.
 
-See `references/hyperon-wiki-pln-mork-card-review-case-studies.md` for the detailed WS5 card-review protocol and PLN Deep Dive lessons.
-See `references/hyperon-wiki-pln-mork-card-review-case-studies.md` for the Checkpoint 018 PLN Deep Dive exact-edit/review pattern: brittle claim removal, case-sensitive link repair, discussion-comment scope, and reviewer-note incorporation.
-See `references/hyperon-wiki-pln-mork-card-review-case-studies.md` for a compact case study of Primer/Deep Dive split decisions, broader on-ramp source-pass requirements, and Toothbrush-example recovery.
-See `references/hyperon-wiki-pln-mork-card-review-case-studies.md` for the 016 PLN Primer example/playground-prep pattern: smoke-test live playground support, avoid broken run instructions, and split runtime enablement from public card edits.
-See `references/hyperon-wiki-pln-mork-card-review-case-studies.md` for a follow-up PLN Deep Dive card-family review pattern: light cleanup vs restructure, reviewer-forced live readbacks, case-sensitive GitHub URL fixes, and resolving human comments without public discussion edits unless approved.
-See `references/hyperon-wiki-pln-mork-card-review-case-studies.md` for the Checkpoint 021 write-phase lessons: Decko stripping heading IDs, using durable subcard links for ToCs, literal-safe heredocs for LaTeX/math content, authenticated local MCP-client writes, and post-write rendered verification.
-See `references/hyperon-wiki-pln-mork-card-review-case-studies.md` for the Checkpoint 022 fresh-source follow-up pattern: pause writes when the user says the pass feels stale, reread RawData/wiki/examples/reference repos, soften over-specific theory/runtime claims after reviewer challenges, and classify RawData-derived demo/performance ideas as backlog rather than public capability prose.
-See `references/hyperon-wiki-pln-mork-card-review-case-studies.md` for the Checkpoint 023 exact-edit/apply pattern: convert accepted recommendations into old_string/new_string packets, run reviewer exact-edit review, preflight one-match counts, apply dated source wording, and verify both raw MCP content and rendered Decko output.
-See `references/hyperon-wiki-pln-mork-card-review-case-studies.md` for the MORK checkpoint 020→021 pattern: read-only exact-edit readiness packets, stale-string inventory, RichText routing gates, reviewer resolution on exact snippets, and compact Lake-facing Q6/Q7/Q8 approval choices.
+## Host pitfalls
 
-### Contract / SOW / commercial drafting workstreams
+- **Keep re-verification from mutating reviewed evidence.** Before rerunning a verifier against a frozen or review-pinned bundle, inspect its result, log and cache destinations; an offline verifier can still overwrite its own prior evidence. If it writes into the bound tree, run it on a scratch copy or use a verified output directory outside that tree. Save fresh results separately and compare every review-pinned path against its original hash afterward, not only the ZIP hashes; a passing rerun does not establish preservation.
+- **Preserve byte-bound artifacts with binary I/O.** Text-mode reads and writes can translate line
+  endings differently across platforms, invalidating reviewed hashes and offsets or masking LF-only
+  source matchers. Inspect raw bytes before diagnosing newline behavior; preserve the existing endings
+  and verify the resulting bytes before rebinding reviewers. Do not force CRLF on an LF artifact.
+- **Source-mutation evidence must fail closed.** Require a green unmutated baseline and an exactly-once
+  source edit before crediting a caught mutant. Keep non-applying or ambiguous edits, missing test
+  verdicts, and baseline failures distinct from a genuinely surviving mutant. For cross-platform
+  reproduction and regression coverage, see the source-mutation procedure in
+  `references/code-slice-schema-and-mod-review.md`.
 
-Use the triad pattern for high-stakes commercial/legal drafts such as contracts, SOWs, engagement letters, and milestone agreements. Treat Claude as the canonical drafter/writer and Gemini/Codex as adversarial reviewers for commercial-instruction fidelity, internal clause consistency, and negotiation risk.
+- Never recursively search the user's home directory, Documents, Desktop, OneDrive or Dropbox for repos;
+  cloud placeholders hydrate and can lock the machine. Use explicit paths and load
+  `windows-safe-file-search` for uncertain discovery.
+- `hermes profile list` / `hermes config path` may show the sticky default while the running session was
+  started under another profile. If they disagree with the session's own guards, use explicit
+  `profiles/<target>/...` paths, note the mismatch, and restart before relying on profile-scoped writes.
 
-For contract/SOW work:
-- Source-discover from the explicit repo/wiki/card paths first. If a prior contract is referenced but not found in accessible sources, say so and draft a standalone replacement/update rather than inventing prior terms.
-- Put the user’s business instructions into the Claude packet as hard constraints, then ask reviewers to challenge whether the draft’s legal mechanics actually implement them. Phrases like “paid on delivery,” “fixed cap,” “no monthly rate,” or “three-month cap” often have clause-level implications across payment, acceptance, tolling, termination, change control, and pass-through costs.
-- If milestones structure scope rather than billing, label them delivery/acceptance gates or scope checkpoints, and use fee splits only as internal allocation for early termination/change-control math.
-- In review packets, explicitly ask for exact redlines on payment trigger, cap leakage, tolling vs term cap, promotional-use/IP boundaries, impossible acceptance criteria, and stale references to external specs/plans.
-- Run closure review after revisions and search the final draft for stale contradictory phrases before reporting completion.
-- See `references/commercial-documents-triad-drafting-patterns.md` for the QCellect/Magi RAG contract pattern, including paid-on-delivery, absolute cap, promotional-use, and LLM evaluation acceptance pitfalls.
-- See `references/qcellect-rag-implementation-pattern.md` for the follow-on contract-to-implementation pattern: local docs baseline commit, no-verdict reviewer handling, synthetic-first answer-contract slices, deterministic no-fabrication gates, smoke harness before retrieval tuning, hybrid retrieval/RRF, and BM25 cache invalidation.
+## Domain notes
 
-### Unity simulation and UI workstreams
+Each domain file holds the review-specific pitfalls; generic craft lives in the named domain skill.
 
-Use the triad pattern for Unity simulation and UI work where source changes, serialized assets, active scene component values, runtime geometry, live playtest observations, and actual pixels can diverge. Treat C# defaults, asset YAML, scene YAML, and in-editor serialized values as separate evidence layers. After changing or adding `[SerializeField]` tuning fields, verify the active scene component value through Unity/SerializedObject before telling the user a playtest is using the new value. When a tuning knob shows diminishing returns, inspect authoring caps, runtime clamps, saturation math, downstream solver projection/dissipation, and storage precision before recommending larger values.
-
-For visible Unity UI slices, add a real screenshot/visual sanity pass before Claude Design handoff. Runtime metrics can prove that a panel exists and has non-zero bounds, but they can miss row/button overlap, clipping, background bleed-through, placeholder artifacts, unreadable density, or an unrelated canvas still rendering on top of the gameplay state. Treat screenshots as untrusted until pixel-inspected; if a capture is wrong, quarantine it and rerun with proof that both the gameplay state and visible canvas stack are correct. For portrait/narrow evidence in the Unity Editor, do not rely on `Screen.SetResolution` alone; prefer a capture-time `Screen.width/height` readback from `UnityEditor.PlayModeWindow.SetCustomRenderingResolution`, independent PNG dimension checks, and pixel inspection before closing the gap. If direct runtime-state injection is used to expose a visual state, label the result as visual/layout evidence rather than proof of the real gameplay trigger path. If a screenshot reveals a visual blocker after Gemini/Codex source approval and the source is patched, reroute a focused source-review packet because the previous approvals are stale. Package any new `.cs`/`.meta` files explicitly with `git diff --no-index /dev/null <file>` or full contents; plain `git diff` omits untracked files.
-
-For Unity interaction-feel slices, do not stop at source review: use narrow Play Mode harnesses with temporary GameObjects and InputSystem events to prove the changed gesture path and adjacent invariants, then still gate commit/PR on the user's hands-on feel check. Keep the distinction explicit: harnesses can prove mechanics such as "wheel scales container, not child," "Comparison mode suppresses zoom," and "middle/right drag still pans the hovered board," but they cannot prove that the feel is desirable. See `references/unity-mcp-relay-verification-and-testrunner-patterns.md` for the CP058 pattern.
-
-For no-source-edit Unity runtime verification via Claude Code/MCP, design packets so useful evidence survives `error_max_turns`: require each subcheck to write a small JSON evidence file immediately after the action, before optional screenshots or extra diagnostics. If a run max-turns, first run a cleanup-only packet to verify the exact Unity binding (`Application.dataPath`, active scene), exit Play Mode, collect console errors/warnings, and confirm repo diff state; then ask Claude for a no-tools recovery summary and classify only evidence that was written/read back. When testing UI clear lifecycle, direct API injection may be valid as setup, but the clear action must go through the real UI event path; avoid auto-advance/auto-skip confounds by seeding a legal runtime state before invoking manual turn-ending controls. See `persistent-agent-triad` reference `references/unity-ledgeboardgame-ui-visual-lessons.md` (rendering/local-trigger/network-trigger/pixel evidence-discipline vocabulary, injected-state harness recipes) for the visitor-trigger/clear example.
-
-When Claude Design returns `approve_with_notes`, classify each note before acting: blocking visual issues and explicit `recommended_before_commit` items must be resolved or user-gated; ordinary carry-forward polish should be recorded in the PR/checkpoint and not allowed to expand a scoped branch late when Design's final recommendation says to commit. If Design asks a factual question with a concrete threshold (for example an alpha floor), verify the source constants first and route that evidence to Claude for resolution instead of reflexively patching. If the commit lane's persistent Claude session has expired, use a fresh Claude Code invocation with a self-contained exact-stage-path commit packet rather than letting Hermes perform normal repo writes directly.
-
-For fire/fluid simulations, use direct reaction impulse as a Tier-0 feel prototype, but prefer a heat/energy scalar feeding buoyancy, curl/vorticity, turbulence, and optional controlled divergence for a more physically motivated model. Raw pressure injection in an incompressible projection solver is often cancelled unless the solver deliberately accepts a divergence source.
-
-For temperature-baseline simulation changes, verify every writer to the heat/temperature field, including local package shaders, not just the kernel under active development. If `neutralTemperature` becomes the clear/relaxation target, keep a separate `minTemperature` clamp floor and add tests proving sub-neutral temperatures survive transport. When adding injection-scoped heat/temperature stamps, treat them as one-shot initial conditions, upload all kernel-read uniforms in the queue path if it runs before solver constants, swap heat ping-pong immediately after writes, and distinguish typed circular injection paths from texture-stamp paths that may resolve ink type per pixel. Add stale-uniform regression checks for manual compute-shader test helpers because Unity `ComputeShader` uniforms persist between dispatches. When a reviewer finds blockers in package dependencies, send the closure packet back to Claude with explicit access to every touched repo, then rerun `diff --check`, repo status, scene/asset hash checks, source/CPU tests, GPU smokes, and reviewer closure before committing. Unity relay `Unity_RunCommand` is editor-side; if it manually advances `[UnityTest]` enumerators, require zero console errors and fix shared GPU-resource disposal paths rather than treating edit-mode `Destroy` errors as harmless.
-
-For reviewer gates on Unity simulation checkpoints, route meaningful `approve_with_notes` findings back to Claude for a `TRIAD_RESOLUTION` before committing. If a reviewer lane is quota-blocked, present a user gate before commit rather than treating the transport failure as approval: waive for this checkpoint, wait for quota reset, or add narrower verification first. Be explicit when current tests are direct kernel + source-wiring checks rather than full runtime composition smokes.
-
-When a Unity compile error is reported after agent edits but disk readback no longer shows the defect, do not assume either side is wrong. First verify the exact current source region and ask Claude for a narrow compile-fix checkpoint if needed; then trigger a fresh compile through the project-pinned Unity relay and log `Application.dataPath`, active scene, `scriptCompilationFailed`, and console/error text. If a native MCP tool is pinned to a different open Unity project, discard that evidence and rerun through the target project's `relay_win.exe --mcp --project-path .../Assets` path. See `references/inkling-fluid-thermal-simulation-tuning.md`.
-
-When Unity simulation playtest feedback follows a compile-error checkpoint, treat C#/shader/asset state as potentially skewed rather than continuing blind tuning. Unity may keep running the last good C# assembly while edited assets and HLSL/package shaders are live; a new shader uniform can therefore read as zero if the C# upload never compiled. Verify a fresh compile and source/runtime pins before accepting or rejecting the feel report. For solid heat transport, do not assume obstacle-strength Ice must be conduction-only: CP8q user intent is that heat should advect/transfer through obstacle Ice enough to melt when exposed to a heat source. Earlier CP8m guidance still applies as a warning not to overclaim current zero-velocity advection behavior before testing; encode whichever invariant is intended by the active user decision in runtime-style tests and shader/host dispatch guards, then reroute reviewer robustness notes to Claude for narrow closure before handoff. See `references/inkling-fluid-thermal-simulation-tuning.md`.
-
-When a Unity simulation fix is not coming through in playtest, add a runtime-style scenario that reproduces the player setup instead of only adding local invariants. For Fire-vs-Ice, use a continuous directional Fire emitter aimed at a controlled Ice wall, record screenshots and raw channels, avoid repeated public density injection for “thin” wall seeding because injection is additive and can silently create an obstacle wall, keep the lane clear of built-in/static geometry, reset raw buffers to a clean baseline, and include numeric velocity/flow metrics in JSON rather than relying only on PNGs. Distinguish the wall variant being tested: CP8p-style thin/non-obstacle walls belong below the flow threshold, while Lake’s obstacle-strength Ice failure needs a separate `ice >= obstacleThreshold` variant that verifies obstacle coverage after a real rebuild/step. Do not accept a static sustained-hot-neighbor `DiffuseHeat -> ThermalInteractions` unit as the sole proof for a runtime Fire-vs-obstacle-Ice bug; reviewers should challenge whether the target runs Fire source ownership, obstacle rebuild, boundary velocity clipping, advection, diffusion, thermal interactions, and raw face/front/beyond Fire/heat/Ice/Water/velocity metrics. If heat/energy should cross a mass/velocity obstacle, check whether the heat path is accidentally reading a velocity field that has already been boundary-clipped: borrowing neighbour velocity inside solids is ineffective if adjacent inward flow has already been clipped away. A pre-boundary thermal snapshot must also be cleared in every reset and clean-scenario seeding path, including single RTs outside ping-pong pairs. If Unity batchmode is blocked by an already-open editor, use the project-pinned relay but label missing TestRunner callback files as no verdict, not a pass — even when the relay command reports compile/exec success and zero console errors. See `references/inkling-fluid-thermal-simulation-tuning.md`.
-
-When strict conduction-only obstacle heat is restored and obstacle ice still melts too slowly, diagnose the wall heat plateau against `meltThreshold` before adding model surface area. If metrics show `heatDrainsFirst=true`, first inspect the harness source that computes it: in CP8ac it was only a final-sample front-vs-ice heat gap, not a rate/flux drain measurement, and therefore was not a valid standalone reason to lower `meltHeatCost`. Prefer a bounded retune of existing serialized knobs only after proving the diagnostic means what it claims: first `thermalDiffusionSolid` with code/default/scene/live values aligned, then (only if Lake wants faster melt) `meltHeatCost` with explicit ripple risks and a fresh strict Fire-vs-Ice run. When a shipped/default tuning value changes, also audit default-dependent tests and explanatory comments, not just literal value sites: tests may call `ThermalDefaults.Cp8Defaults` and encode old arithmetic without containing the old value. Treat Unity MCP/TestRunner callback stalls as no runtime verdict even if Editor.log shows asset refresh/no C# compile errors; no CP marker or returned command means weak import evidence only. If later bounded relay probes return successfully, use the recovered relay immediately for live-editor TestRunner batches before committing; for Unity 6 TestRunner API, use `var runId = TestRunnerApi.Execute(...)` because the run id may be a string. For this CP8ad pattern, including Plant smolder conversion vs impulse wording and timeout no-verdict wrapper hygiene, see `references/inkling-fluid-thermal-simulation-tuning.md`. For the follow-on CP9 consolidation pattern — read-only dirty-tree inventory, `.cs/.meta` pairing, project-pinned relay identity probe, live-editor TestRunner callback JSON, and stale freeze-expectation fix — see `references/unity-mcp-relay-verification-and-testrunner-patterns.md`. For CP9c-style baseline/current dirty-stack classification, use disposable clean-baseline and current-mirror worktrees and compare graphics-enabled PlayMode XML before routing scope decisions; see `references/unity-mcp-relay-verification-and-testrunner-patterns.md`. For CP9d/D-style consolidation and particle-buffer layout forks, keep local commit packaging no-push and treat `iparticle` `float` vs `ifloat` as a shader/CPU stride decision gate rather than a quick drift fix; see `references/inkling-fluid-thermal-simulation-tuning.md`. For Unity PlayMode relay domain-reload callback loss and the direct EditMode GPU dispatch-smoke fallback, see `references/unity-mcp-relay-verification-and-testrunner-patterns.md`. See also `references/inkling-fluid-thermal-simulation-tuning.md`.
-
-When a contact reaction visibly removes ink mass but the playtest still behaves as if the old energy state remains, inspect whether the reaction pass can read/write heat. For Fire+Water dousing, a heat-neutral quench can deplete Water while leaving Plant hot enough to re-ignite and Fire hot enough to avoid the cold-fire sink. Model or test adjacent/sweeping Water separately from direct-on-cell Water, scope evaporative cooling to the actual conservation-limited Fire+Water→Steam output, bind declared heat resources for every `InkInteractions` dispatch, and treat authored-but-unrun GPU tests as no runtime verdict. See `references/inkling-fluid-thermal-simulation-tuning.md`.
-
-When adding or changing persistent Unity input affordances that mirror the brush path (for example right-click-drag continuous directional emitters), route the creation path through the same selected-ink source as the existing brush, snapshot the selected ink onto persistent objects at creation, and keep deletion gestures selection-agnostic. Make lower-level creation APIs require the ink argument instead of carrying a default Fire fallback. Package untracked controller/tests explicitly for reviewers, verify asmdef visibility, and disclose source-text wiring tests and timed-out Unity relay smokes as no runtime verdict. See `references/inkling-fluid-thermal-simulation-tuning.md`.
-
-For asset-only obstacle-threshold tuning, read the individual `InkTypeDef` assets rather than affinity groups, verify the tooltip semantics, and explain direction carefully: raising `obstacleThreshold` requires stronger concentration to block velocity and therefore shrinks the faint obstacle fringe inward. Focus diffs on the touched assets because Inkling often has unrelated dirty CP work in the same area, and disclose that source/YAML verification does not prove the visual border until Lake playtests with obstacle/velocity debug view. See `references/inkling-fluid-thermal-simulation-tuning.md`.
-
-When Lake asks for combined Inkling feel tuning across Plant obstacle edges, Fire×Plant contact speed, and Ice formation/persistence, separate the three mechanisms before editing: Plant `obstacleThreshold` controls velocity blocking; OrganicGroup Fire×Plant columns control adjacent contact conversion; SimDriver/ThermalRuleBaker freeze knobs control water→Ice cascade; directly painted Ice injection temperature controls absolute-cold persistence. Preserve balanced reaction columns, update both code defaults and active scene values for serialized thermal knobs, and present painted-Ice injection temperature as a design gate if the complaint is about directly painted Ice. See `references/inkling-fluid-thermal-simulation-tuning.md`. 
-
-See `references/inkling-fluid-thermal-simulation-tuning.md` for the concrete Inkling simulation tuning pattern: Unity MCP verification, scene-override shadowing, authoring-vs-runtime caps, reaction impulse saturation, field-only diagnostic probes in fixed-channel simulations, and the heat/buoyancy/curl design direction.
-See `references/inkling-fluid-thermal-simulation-tuning.md` for CP8a neutral-temperature review-closure lessons: heat writer inventory across Inkling/InkTools, min-vs-neutral clamp tests, Unity relay cleanup pitfalls, and multi-repo verification.
-See `references/inkling-fluid-thermal-simulation-tuning.md` for CP8b injection temperature lessons: one-shot Fire/Water/Ice heat stamping, queue-path uniform uploads, stale compute-shader uniform guards, typed injection vs texture-stamp scope, and quota-blocked reviewer gates.
-See `references/unity-mcp-relay-verification-and-testrunner-patterns.md` for the recovery pattern when Unity batchmode is blocked by an open project or the live editor relay/MCP pipe needs ad-hoc probing and restart-gated verification.
-See `references/inkling-fluid-thermal-simulation-tuning.md` for CP8e lessons on contact chemistry vs thermal phase change, Fire+Water→Steam affinity group slot constraints, obstacle heat-diffusion tuning, near-max plant heat ignition thresholds, and the relay state where MCP connects but all Unity tool calls time out.
-See `references/inkling-fluid-thermal-simulation-tuning.md` for CP8h lessons on gentle Steam condensation: tune rates rather than thresholds, keep shipped CP8 defaults separate from CP7 fixtures, pin exact 0.15/0.85 behavior, update code/context/inspector/scene layers, and treat empty agy quota failures as no verdict.
-See `references/inkling-fluid-thermal-simulation-tuning.md` for CP8i lessons on coupling solid/cold ink intensity to temperature: remove passive fade/blur paths, preserve formation-only cold, and verify heat-diffusion-into-ice followed by heat-budgeted melt.
-See `references/inkling-fluid-thermal-simulation-tuning.md` for CP8j lessons on eliminating freeze/melt dead bands: set shipped melt to the freeze boundary when ice must not persist above freezing, rely on hot/cold gate strictness to avoid churn, tune `meltRate`/`meltHeatCost` rather than reopening the gap, run focused plus broad filtered Unity verifiers after test renames, and treat quota-blocked agy/Gemini as no verdict rather than approval.
-See `references/inkling-fluid-thermal-simulation-tuning.md` for CP8k lessons on cold-ratchet thermal audits, obstacle heat advection, neutral non-special ink injection, explicit Fire-decay design gates, and Unity verifier lifecycle/assembly pitfalls.
-See `references/unity-mcp-relay-verification-and-testrunner-patterns.md` for the Unity UI triad pattern: untracked file packaging, screenshot-after-metrics review, post-approval source fold-in rerouting, and layout pitfalls around `ContentSizeFitter`/`VerticalLayoutGroup`.
-
-### Financial workbook / Excel model update workstreams
-
-Use the triad pattern for versioned financial-model workbook changes where source cards or handoffs specify new tabs, model assumptions, scenario toggles, or audit/reconciliation requirements. Treat workbook edits as repo writes even when the artifact is “just Excel”: preserve the prior workbook byte-identically, create a new version, and verify with real Excel recalculation when formula caches matter.
-
-For `.xlsx` financial models:
-- Read the governing card(s) and handoff(s) first; extract exact inputs, sanity targets, rationale to preserve in notes, and out-of-scope items.
-- Follow **version, don’t mutate**: copy latest workbook to the next version, hash the source before/after, and report the new destination hash.
-- Prefer a self-contained assumptions tab plus one or more linked output/model tabs. Mark editable inputs distinctly from derived cells; use dropdowns for scenario toggles where useful.
-- Keep financing assumptions adjustable in cells. Do not hardcode raise sizes, valuations, pool sizes, dilution percentages, voting ratios, or scenario choices inside formulas.
-- Separate economic ownership from control/voting power in cap-table work; if governance/legal mechanics are out of scope, preserve them as notes rather than embedding legal conclusions in the math.
-- If source-card sanity targets are rounded planning shorthand, show a visible reconciliation block or explicit editable knob instead of hiding an unexplained formula adjustment.
-- For deck-facing read-only use, classify every candidate number before drafting: gross burn, ask stack, revenue offset, net burn, bridge/founder-cash ask, loaded burn, capital efficiency, materialized scenario cell, derived endpoint, or historical documentation text. Do not compare unlike concepts as a contradiction.
-- Check whether new front-summary/allocation tabs tie to legacy cash-flow/tranche tabs, not only whether each tab is internally consistent. If the workbook can contradict the proposed slide wording, stop at `needs_lake_decision` before reviewer closure or Design.
-- For retention/model charts, verify unit and denominator alignment: daily D30/D60 cohort retention does not share an axis with monthly state-transition probability; rounded workbook proxies and precise source artifacts may be the same measurement, not separate series.
-- If non-active scenario endpoints are inferred from a formula but not materialized in workbook cells, ask for explicit permission to do a recalculation/readback pass before using them in investor-facing copy.
-- Use Excel COM / `win32com.client` for surgery when cached formula values matter; run `CalculateFullRebuild()` and `SaveAs(..., FileFormat=51)`. Use `openpyxl` only for read-only structural/ZIP/formula/cached-value checks unless you plan to recalc and save with Excel afterward.
-- Watch for stale verification processes holding workbook locks on Windows. If reruns fail with a file-in-use error, identify stale `openpyxl`/Python/Excel verification processes, terminate only the task-specific stale process tree, and confirm lock release with a rename round-trip before rerunning.
-- Preserve a reproducible patch script and audit JSON/Markdown summary alongside the workbook.
-
-See `references/commercial-documents-triad-drafting-patterns.md` for the concrete checklist and v1.1.11 cap-table lessons.
-See `references/deck-pitch-drafting-and-convergence-gates.md` for deck-specific read-only gates: additive allocation vs legacy cash-flow bases, gross-burn vs ask-stack distinctions, bridge ask basis conflicts, and retention/model chart review prompts.
-
-### Hardware/mobile RC verification workstreams
-
-Use the triad pattern for hardware-backed mobile/coordinator release-candidate work where source changes can be built locally but final truth depends on a physical device or emulator. Keep code plausibility, build success, and hardware sign-off as separate states.
-
-- Re-ground stale handoffs against live sibling repos before planning: `git status --short --branch`, `git log -1 --oneline`, cheap build/test gates, and the governing wiki/card test plan.
-- If a repo depends on a dirty sibling via `file:../...`, note the dirty state and decide whether it is in-scope before starting the dev server.
-- Do not declare a hardware symptom fixed from tests/APK build alone. Require device evidence and record exact log lines/screenside observations that satisfy the RC plan.
-- If a test plan explicitly requires temporary debug logs, keep them through that test and strip afterward in a dedicated logging-only commit.
-- Distinguish transpile-only dev runners from type-check/build gates. A type-only `tsc` failure may not block a dev-server hardware test if runtime smoke passes, but it remains a merge/readiness blocker.
-- For mobile event streams, prefer event semantics (`SharedFlow`/channel) over state semantics for rapid frames, but inspect sequence/resync recovery before treating possible buffer drops as correctness blockers.
-- When a reviewer flags a protocol loss path, ask Claude to resolve it with source citations: initial full-frame handling, delta `baseSeq` mismatch behavior, resync request path, and hardware evidence still needed.
-
-See `persistent-agent-triad` reference `references/magi-assistant-operations.md` (mobile/hardware RC coordination) for a concrete Magi coordinator/glasses example, including xterm-headless v6 type/import triage, Android SharedFlow/resync lessons, and Windows CLI path pitfalls.
-
-### Visible artifact handoff for deck/design work
-
-For deck work that will move into a hosted design surface (Claude Design, PowerPoint, etc.), distinguish **strategy drafts** from **visible slide artifacts**. If the user provides a design-session URL but Hermes cannot directly edit it, the control-room workflow should still produce routable artifacts:
-
-- a markdown draft/spec with slide face copy, talk track, design notes, and verification notes;
-- a visible local preview when useful (for example, a simple HTML slide deck) and a readback/visual sanity check;
-- a paste-ready design handoff prompt with hard rules not to invent metrics, proof points, partner claims, screenshots, or logos;
-- on Windows, copy the handoff prompt to clipboard with `clip.exe` when available.
-
-When a read-aloud transcript or private review supersedes a prior clean handoff, do **not** upload raw transcript material or silently overwrite the old design prefix. Stage a new sanitized package with updated narration, `design-constraints.md`, `visual-brief.md`, `design-review-prompt.md`, preview, and manifest; scan design-facing files for raw transcript/path leakage before any DesignSync upload. See `claude-design-sync` → `references/transcript-driven-deck-handoff.md` for the package shape.
-
-If the user says they “do not see the slides,” treat that as a routing failure: create/render/route a visible artifact instead of continuing to iterate only on markdown.
-
-### Pitch/deck voice calibration
-
-For investor decks, strategy decks, and other high-stakes editorial artifacts, treat user corrections about tone and legibility as source material equal to the brief. Put the user’s exact latest correction into the next Claude packet and ask reviewers to test whether the draft sounds like the founder or like “deck jargon wearing casual clothes.”
-
-- Lead with concrete audience/player behavior before naming abstractions. Translate terms like `multi-modal`, `adaptive runtime`, `franchise engine`, or `unified game grammar` into plain examples first, then introduce shorthand only if it earns its place.
-- Split outputs into **slide face copy**, **presenter talk track**, and **supporting proof/speaker notes**. A passage can be excellent aloud but too long or too statistical for a slide.
-- Keep human problem slides human. Do not let market stats, TAM comps, or proof tables interrupt the emotional/problem frame; move them to Why Now, market, or appendix slides.
-- Soften absolute category claims when adjacent examples exist. Prefer “most digital games still can’t hold this well” over “digital games have not built this.”
-- Close the problem slide on the missing capability, not just supply scarcity. Supply proof belongs later unless the slide’s job is explicitly market proof.
-- If the user says a generated deck has drifted or that slide copy and narration are bleeding together, **stop full-deck generation**. Switch to a one-slide-at-a-time manual-edit loop: user describes the slide, Hermes/Claude suggests what belongs on face vs talk track, offers 1–3 sparse rewrites, and the user implements manually in PowerPoint. Only route a narrow triad packet for the specific slide/problem, not another whole-deck draft.
-- See `references/creative-strategy-voice-calibration-and-decision-comparison.md` for a concrete Magi deck example and reusable translation table.
-
-## User-facing approval protocol
-
-For genuinely external/high-stakes final writes (public wiki, contracts, production), a plain "yes"/"go ahead" authorizes exactly the described action — no special phrase required. If Lake wants to name a specific draft among options, `APPROVE` / `REVISE [Draft A/B/C]` / `HOLD [Draft A/B/C]` remain available as a convenience, not a requirement.
-
-Ordinary repo/code writes are not "external systems" and do not need this gate at all — they proceed once reviewers clear, per the default checkpoint sequence above.
-
-### Wiki research before write gates
-
-For Claude-led wiki/content handoffs where source discovery and draft authoring can be done read-only but final publication requires card writes or TOC edits, split the workflow. First dispatch a read-only/draft-only Claude packet that produces exact card bodies and an exact TOC patch proposal; do **not** include broad writer authority or `--permission-mode bypassPermissions` merely to do reconnaissance. After the local bodies are verified, run a separate narrow write packet with named target cards and exact deltas. If Hermes raises a consent gate with explicit no-retry language, stop and report the gated action rather than rerouting through another command or tool. If a write-capable Claude print-mode process is approved and then appears quiet, remember that stdout/stderr may stay empty until final JSON even while wiki writes are already happening; use read-only target-card checks and process polling before deciding it is stuck, and after any app/backend interruption check current state before rerunning to avoid duplicate writes. Preserve explicit stop lines such as “report before Task C” and verify later-task cards remain absent/untouched. See `references/wiki-editorial-packet-templates-and-write-gates.md`.
-
-## Verification and state-update pitfalls
-
-- **Do not use broad Windows home-directory searches for repo discovery.** In this profile, `search_files` is ripgrep-backed and scanning `C:/Users/Lake`, Documents, Desktop, OneDrive, or Dropbox can hydrate cloud-only files and lock the machine. Use explicit repo paths, Project paths, exact triad state paths, or clone known GitHub repos into `C:/Users/Lake/repos/`. Load `windows-safe-file-search` before any uncertain local file discovery.
-- **Confirm the active session profile, not just the sticky default.** `hermes profile list` and `hermes config path` may show the future/sticky profile while the already-running Hermes GUI/TUI session was initialized under another profile. If the system prompt/tool guards disagree with CLI profile state, do not mutate profile-scoped skills/memory casually. Continue only with explicit `profiles/<target>/...` paths, note the mismatch in the checkpoint, and restart/new-session before relying on active-profile-scoped operations.
-- **Do not let local checkpoint artifacts become the durable plan when the wiki is the planning surface.** For Magi Archive implementation-planning workstreams, triad checkpoint files are working artifacts; after review/approval, publish a dedicated child implementation-plan/blueprint card and add a minimal link from the strategic parent before starting code. If the user asks why the plan is local instead of on Magi Archive, treat it as a workflow correction and fix the canonical card structure first.
-- **Reviewer packets must contain valid verification evidence, not failed command scaffolding.** When Hermes builds reviewer packets by programmatically running shell commands, inspect the generated packet for quoting/heredoc failures before routing it. If reviewers flag malformed verification output, rerun the checks with shell-safe commands, then route the corrected evidence through Claude resolution rather than declaring consensus directly.
-- **Do not trust child-agent source claims unverified.** Claude/Gemini/Codex outputs are analyst reports. Before recording durable state or presenting a source-supported conclusion, Hermes should spot-check the load-bearing claims with direct source tools: MCP `get_card`/`find_in_card`, file reads, `git`/`gh`, or other primary-source commands.
-- **Architecture specs need runtime-path anchoring, not similarly named helpers.** When reviewers challenge provider routing, privacy guards, exception propagation, or fallback behavior, ask Claude to trace the actual call path used by the feature under review. A setup/status helper with a similar name can have different precedence and may produce false claims. Reviewer packets for these specs should explicitly ask whether sentinels can be swallowed by broad `except Exception` handlers, fallback chains, or retry-to-main-model paths.
-- **Resolve meaningful `approve_with_notes` before finalizing reviewed artifacts.** If a nonblocking note exposes ambiguity in the final spec/draft and a small clarification would remove it, route a narrow Claude revision and quick closure review so the file the user receives is exactly the file reviewers approved. In Claude-led triad mode, source-level review closure still needs Claude-authored final wording: pass the full `approve_with_notes` block/questions back to Claude in a read-only closure packet, then relay Claude's final status verbatim rather than having Hermes synthesize the substantive conclusion.
-- **Verify after context/workdir boundaries.** If packets/logs live under a Hermes profile directory while Claude runs from a repo `workdir`, the child agent may report path confusion or synthesize from conversation context. Check that packet/log files exist from Hermes and independently verify key evidence before treating the stage as complete. If a persisted Claude Code `session_id` is rejected (`No conversation found with session ID`), look for newer result artifacts first; if none resume cleanly, treat the lane context as lost, start a new Claude Code run from a self-contained packet, and update state with the replacement `session_id` rather than letting Hermes become the substantive writer.
-- **Umbrella specs should issue bounded track handoffs instead of becoming implementation sessions.** When a planning conversation expands into several tracks (for example backup/preflight, stress testing, code/MCP ports, content, UI/sidebar, workshop cards), keep the current session as the umbrella owner of spec/state/decisions and create per-track handoff packets for separate sessions. Each handoff needs goal, owner lane, exact scope, prerequisites, non-goals, credential/profile constraints, read/write authority, artifacts, verification evidence, reviewer gates, and return-packet format. Do not let the umbrella session quietly start privileged/admin/load-test implementation. For public/workshop wiki readiness, also produce copy/paste session-start snippets in recommended order so Lake can spawn the track sessions without restating context. See `references/magi-archive-workshop-readiness-program-coordination.md`.
-- **Workshop-proposal addenda can reprioritize an inventory lane without expanding its authority.** For Magi Archive / Hyperon Wiki Track B Hyperon→Magi port inventories, if a workshop proposal emphasizes MCP installation, tool discovery, auth/scope, wiki-as-source-of-truth workflows, or live agent sessions, update the inventory and port plan to promote those MCP surfaces while preserving inventory-only/no-source-write/no-branch/no-deploy constraints. Add rows for installer/config/tool-discovery lineage, OAuth/session/scope lineage, and site-orientation tooling; classify Hyperon-only orientation defects (for example a Hyperon `get_site_context` that still carries Magi-centric guidance) as workshop-relevant but **not** a Magi port. See `references/magi-archive-workshop-readiness-program-coordination.md`.
-- **When reading parallel workshop-readiness results, synthesize convergence and decision order, not just per-track summaries.** Inspect each track's return artifacts and reviewer logs, verify mutation boundaries and source repo drift, then ask Claude to author the Lake-facing synthesis from the full packet. Keep `ready_for_review` distinct from `ready_to_publish/run/deploy`; report missing reviewer verdicts as no-verdict; and surface cross-track convergence such as participant MCP use appearing simultaneously as routing, load, and security/orientation risk. For Magi Archive / Hyperon workshop lanes, use `references/magi-archive-workshop-readiness-program-coordination.md`.
-- **After Lake resolves workshop decisions or supplies agenda/scheduling context, reconcile active docs against the newest umbrella state.** Treat user decisions such as event-root naming, participant access, install path, reviewer waiver, or slot/agenda reframing as a new checkpoint: update the handoff README, dependency tables, edit packets, preflight checklists, load/layout assumptions, open-question ledgers, and `state.json`; leave historical draft/final-report packets intact; then search active docs for stale Q-labels/root names. Resolved questions become constraints, not blockers, while still-open questions stay visible. If Q-O becomes a slot-scope issue, preserve the full route as the master asset but define modular live cuts before writes. A waived reviewer removes a gate but is not reviewer approval. For Magi Archive CP014/CP015 specifics and the public-body hygiene parse pattern, see `references/magi-archive-workshop-readiness-program-coordination.md`. 
-- **Production-readiness tracks need an explicit preflight gate.** If the plan includes live stress/load testing or production-facing workshop readiness, add a Gate -1 backup/restore point before any substantive track work. In lower-privilege profiles, prepare and record the backup evidence checklist, but route privileged EC2/admin backup/deploy commands through the owner or dedicated admin profile. If Lake reports the gate done without artifact IDs, record it as owner-closed and keep filenames/snapshot IDs/SHAs as optional audit follow-up rather than inventing details or blocking low-risk handoffs.
-- **Canonicalize parallel local artifacts before reporting.** If concurrent/parallel Claude or control-room attempts create multiple local specs/plans for the same checkpoint, do not leave Lake with competing artifacts. Re-read `state.json` after any write-warning or external modification notice, choose a canonical base (usually the richer/earlier reviewed artifact), ask Claude to reconcile only material deltas from the alternate, add a clear `SUPERSEDED` banner to the noncanonical file, update state with canonical/superseded paths and reviewer status, then report one plan path.
-- **Record user corrections as draft constraints immediately.** If the user corrects public framing (for example, “AIRIS-like traces, not direct AIRIS integration”), update the checkpoint draft/state before starting the next source pass so later agents inherit the correction.
-- **Schema/replay reconciliation needs adversarial closure.** For protobuf/game-harness work, require reviewers to challenge field-name lookalikes, branch-specific generated schemas, hidden-information leakage in replay logs, MDP vs POMDP framing, legal-action oracle completeness, and maturity labels. If reviewers block, send a revision packet back to Claude and do not report triad closure until the revised checkpoint has been read and re-reviewed. After a schema-pin PR lands, preflight current `origin/main` before starting the next behavior slice: upstream proto/data-flow commits can make the pin stale and trunk red. When a symbol gap resolves, move the symbol into required coverage and reframe remaining blockers as runtime/data blockers rather than preserving stale absence-gap prose; see `references/gaia-di-schema-and-harness-reconciliation.md`. Reviewer transport matters here: if agy/Gemini needs Hermes checkpoint artifacts outside the repo, add the checkpoint directory to its workspace, and treat stale-path/stale-checkpoint reviews as no verdict until rerun against the correct packet. For engine-oracle adapter slices, distinguish request/response mapping from live transport: map `GetAvailableMovesResponse` into protobuf-free DI affordances, add a direct all-empty-oracle-response test, keep `evaluation_ready=false` until transport/replay/CAI are wired, and carry playerId correlation/actionable-id validation into the transport/command-emission slice; see `references/gaia-di-schema-and-harness-reconciliation.md`.
-- **External reference pulls after checkpoint require a closure note.** When the user asks to pull latest upstream/reference changes (for example AIRIS/Berick after an Elowyn/DI checkpoint), write a concise pull note with commits and maturity implications, compare the integrated copy when relevant, then route the pull note together with the revised checkpoint to the existing Codex/Gemini reviewers. Treat “accept with wording nuance” as a normal closure path; do not let fresh reference commits silently bypass the triad.
-- **Production go-live plans need readiness gates, not just activation order.** For live mirror/sidecar activations, ask reviewers to challenge every read path and restart path, not only the write hook. A deploy-safety env gate may protect saves while no-wait or aggregate reads still serve stale/partial data. Route any reviewer finding about read readiness, fail-closed restart/rebuild, socket/user topology, or provenance durability back to Claude for `TRIAD_RESOLUTION` before requesting user approval for prod actions.
-- **Destructive live-worktree updates need set-based clobber review.** When a deploy runbook uses `git reset --hard` or similar on a live dirty worktree, require reviewers to model untracked **and ignored** live-only material, not just tracked dirt. Prefer `NEW_TARGET_TRACKED = TARGET_TRACKED - LIVE_TRACKED` for protected-root checks so already-tracked files like `tmp/.keep` do not false-HALT, while newly target-tracked paths under `.env*`, service scripts, `.bundle`, `vendor`, generated assets, `log`, or `tmp` still halt. Treat server-side `git fetch` as metadata-writing mutation unless explicitly approved; if a pre-approval advisory check is needed, combine read-only live `git status` metadata with a local clean target tree. Do not claim `schema_migrations_count` proves full DB immutability; it proves no migration was applied. See `references/triad-reviewer-transport-and-verdict-hygiene.md`.
-- **Large asset catalogs need reconcile closure, not just census completion.** After a multi-root media/VTT census, require a separate reconciler pass and adversarial closure over `files`, `containers`, `master_catalog`, QA, rights defaults, and metadata joins. Treat false enrichment from fuzzy/normalized metadata matching as a blocking correctness issue: exact matches consume source rows; ambiguous or reused normalized matches become QA, not copied titles/tags/provenance. Before byte-reading/hashing, add a CSV-only Stage 0 classifier that emits structured, scope-hashed pilot manifests and IO budgets for explicit user approval. If the user re-scopes to a practical Foundry/EC2 upload pass, park ML/dedup processing and switch to subset selection plus read-only remote space/organization audit before any sync; then load `foundry-vtt-asset-operations` for the operational upload/cost/Foundry-layout workflow. See `references/large-media-asset-catalog-triad-pattern.md` for the full checklist and `references/large-media-asset-catalog-triad-pattern.md` for the detailed VTT asset Phase 1→2 and Foundry re-scope pattern from this session.
-- **External-compile data-file mods need selection-surface review before scaling.** For Hero Lab Classic / PF1e staged modding, Hermes cannot run the final compile oracle; use small user-run compile checkpoints and inspect shipped data idioms before writing eval logic. Do not assume a resource/panellink exposes user-selectable picks: reviewers should challenge the actual UI selection surface (`Configure`, `.dat` portal/table, existing compset picker, etc.) separately from resource accounting. If integrating with an existing subsystem such as Spheres drawbacks/boons, quarantine lookalike accounting until a dedicated review proves it will not corrupt upstream bookkeeping. When moving from catalog entries into mechanics, start with fixed-cost/non-repeatable numeric effects, prefer typed macros/fields over raw bonuses, update descriptions to disclose any approximations, and keep missing reviewer verdicts as visible user gates. See `references/herolab-pf1e-staged-modding-and-mechanics.md`.
-- **Reviewer transport failures are no verdicts, not approvals — but a no-verdict is not automatically a Lake gate either.** If a Codex/Gemini/Design lane returns quota exhaustion, timeout, malformed output, path-not-in-workspace, or any result without a real verdict, record it as `no_verdict` in state. If a lane returns a complete review while the wrapper/status says `ERROR` or another transport failure, do not count it as clean closure: save the review as advisory, run a compact same-conversation confirmation packet that asks the lane to repeat/confirm the exact verdict without extra reads, and only count it if the confirmation returns cleanly. If the confirmation hits quota or returns no block, preserve the original content as caveated/advisory. If Codex `--json` writes the final `-o <review.md>` artifact and the JSONL stream has `turn.completed` but the wrapper stays alive, treat the artifact as the source of truth after verifying it contains the required content; kill only the stale wrapper and record the clean artifact path. Route any available `changes_required` finding to Claude for resolution autonomously. Then: for a **low-risk internal slice** (ordinary repo/code work, nothing in principle 1's stop categories), proceed with the missing lane recorded as a caveat rather than stopping — the remaining reviewer(s) plus Claude's own resolution are enough. Reserve an actual visible Lake gate (waive/wait/substitute/pause) for **high-risk, final, or external-write scopes** where a missing second opinion is a real gap, not a formality.
-- **Stop expanding review loops when Claude returns `needs_user_decision`.** If a Gate 0 spec review has gone through multiple Claude↔reviewer rounds and Claude changes the checkpoint status to `needs_user_decision` because scope, risk, or sequencing must be chosen by Lake, stop dispatching closure reviews. Relay Claude's decision request verbatim with the current artifact path and reviewer status. Continuing to force another review can hide the actual gate and turn a scope decision into an endless technical loop.
-- **Split specs when one defect is settled and another expands into a different class of work.** In Hermes architecture work, packet fidelity / source-bundle reliability can be a small CLI/config/system-prompt change while runtime author-guard enforcement can span every user-visible egress path. Ask Claude and reviewers to classify blockers by defect/scope; if one half is blocker-free while the other keeps discovering new subsystems, present a split/continue decision rather than dragging the ready half through unrelated blockers.
-- **For Hermes fork thin-relay specs, distinguish D1-pipe, D2 author identity, D3 context budget, and D4 manual-review gates.** D1-pipe protects against lossy summarized relay by capturing a full response/artifact once and relaying a readable path/handle; do not inflate this into a tamper-resistant provenance/forensics system unless the user asks for that threat model. D2 prevents the primary model from authoring Lake-facing prose; prompt posture is small, while runtime enforcement is a whole-product egress-control refactor. D3 treats process-document/checkpoint bloat as a correctness risk because it consumes reviewer context and triggers compaction. D4 prevents premature lock/freeze before Lake has manually reviewed/tested the full artifact. See `references/hermes-relay-pipe-handoff-and-compaction-coordinator-architecture.md` for the class-level pattern and pitfalls. When the spec moves into repo-code implementation, also use `references/hermes-relay-pipe-handoff-and-compaction-coordinator-architecture.md` for raw `messages.content` capture, subprocess CLI smokes, exit-code propagation blast-radius checks, and the separate profile-side operational gate. For profile/template operationalization, use `references/hermes-relay-pipe-handoff-and-compaction-coordinator-architecture.md` for loaded-surface audits, no-`handoff show`-stdout evidence rules, lint-last ordering, template wording, and the unique-body smoke. For the post-review commit/finalization gate, use `references/hermes-relay-pipe-handoff-and-compaction-coordinator-architecture.md` for branch/two-commit split verification, `error_max_turns` side-effect recovery, no-write final reports from Hermes evidence, and external-Claude rebuild handoff. After an external rebuild/reinstall, use `references/hermes-relay-pipe-handoff-and-compaction-coordinator-architecture.md` to verify the installed entrypoint, distinguish wrong-branch argparse failures from feature failures, rerun strict-lint rc probes, smoke capture/show/list without pasting bodies, and confirm local/remote branch hygiene.
-- **Do not overclaim source-level bridges.** Bridge code plus stub-backed tests is a prototype/source-level implementation unless a live run was exercised. Use `prototype bridge` / `source-level bridge` rather than `working integration` until runtime evidence exists.
+- **Wiki cards (Hyperon Wiki, Magi Archive):** one card family at a time; source pass before settling a
+  Primer/Deep Dive outline; exact `old_string`/`new_string` packets machine-checked against the raw card
+  (one match each, exact encoding); one plain go-ahead per family for the public write; read back raw and
+  rendered after writing. Read `references/wiki-card-family-review.md`; craft in
+  `wiki-source-triangulation`, publication checks in `wiki-publication-verification`.
+- **Decks, creative strategy, game design, GM sessions:** protect locked slide structure; paste the
+  actual text for voice decisions; classify every number before it reaches deck copy; add the Claude
+  Design lane for visible artifacts; compare options with a ranked recommendation and leave the pick to
+  the user. Read `references/deck-creative-and-gm-review.md`; craft in `investor-strategy-decks`,
+  `claude-design-sync`, `live-gm-narration`.
+- **Contracts, SOWs, financial workbooks, contract-to-implementation:** reviewers test whether clause
+  mechanics implement the user's business instructions (payment trigger, cap leakage, acceptance); workbooks
+  are versioned, never mutated. The same reference covers document-claim/ontology-projection review:
+  precondition enforcement, evidence coverage, coherent epistemic corrections and consumer-specific meaning.
+  Read `references/contracts-workbooks-and-rag-review.md`; craft in
+  `business-contract-drafting`, `financial-workbook-modeling`.
+- **Unity (simulation, UI, rules engines):** C# defaults, asset YAML, scene values and live editor state
+  are separate evidence layers; runtime metrics are not pixels; a launched TestRunner run without its
+  callback/result file is no verdict; harnesses prove mechanics, not feel. Read
+  `references/unity-and-simulation-review.md`; mechanics in `unity-playmode-verification`,
+  `unity-ui-visual-closeout`.
+- **Schema/harness, DI transport, external-compiler mods, media catalogs:** challenge field lookalikes,
+  hidden-information leakage and maturity labels; treat the user's compile report as the oracle for DSLs
+  Hermes can't run. Read `references/code-slice-schema-and-mod-review.md`.
+- **Hermes-fork specs and live operations:** relay-pipe defect classes, compaction/locking checklists,
+  deploy/restart runbooks, destructive live-worktree clobber review. Read
+  `references/hermes-fork-and-live-ops-review.md`.
+- **Git, PRs and CI for code slices:** dirty-tree triage, WIP retriage, PR scope, CI failure
+  classification without fake-green. Read `references/git-pr-and-ci-hygiene.md`.
 
 ## References
 
-- See `references/inkling-fluid-thermal-simulation-tuning.md` for the Inkling CP8/CP9 fluid/thermal tuning arc: one-shot-injection vs continuous-source design philosophy, threshold/mask decoupling and compute-buffer safety, freeze/melt/condense/boil boundary tuning, obstacle conduction vs advection, contact chemistry vs thermal phase change, reaction-impulse/fire-spread tuning, gameplay-realistic harness design, the recurring default-surface alignment checklist, and the `iparticle`/`ifloat` particle-layout decision.
-- See `references/unity-mcp-relay-verification-and-testrunner-patterns.md` for general Unity MCP/relay verification mechanics that apply beyond Inkling: the three verification tiers, PlayMode TestRunner callback-failure triage, clean-baseline-vs-current-mirror git worktree comparison, live-relay recovery probes, Play Mode interaction-feel harnesses, UI metrics-vs-pixels discipline, commit/PR/merge closure gating, and narrow-scope rules-engine workflow discipline.
-- See `references/triad-reviewer-transport-and-verdict-hygiene.md` for cross-domain reviewer-transport failure handling: agy/Gemini wrapper-success-vs-real-verdict cases (empty response, inline-packet fallback, text-chunk fallback, wrapper `ERROR` with a complete block, stale/off-topic reviews), Codex large-packet/argv transport, writer-side empty/partial results, pinned-input wrapper self-attestation safety, ownership/policy decision gates vs syntax blockers, dirty-WIP delta proof, post-compaction reviewer-gate recovery, source-of-truth preflight-dependency sweeps, and the destructive live-deploy (`git reset --hard`) review-gate pattern.
-- See `references/hermes-relay-pipe-handoff-and-compaction-coordinator-architecture.md` for Hermes-fork architecture work: the D1-D4 relay-pipe defect taxonomy and the split-when-reviewer-rounds-diverge rule, the lean `hermes handoff` pipe design and its implementation/operationalization/rebuild-verification lessons, and the root-scoped compaction/coordinator pattern for cross-profile locking (Gate 0 proof checklist, slot-primitive review, config/rollout, runtime-wiring, and observability checklists).
-- See `references/hyperon-wiki-pln-mork-card-review-case-studies.md` for the Hyperon Wiki PLN Primer/Deep Dive and MORK card-family case studies: the card-by-card review loop shape, source-pass discipline before settling an outline, reusable PLN reviewer catches (formula-paraphrase fidelity, case-sensitive URL checks, HTTP-200-is-not-sufficiency), playground/runtime "run it now" claim discipline, exact-edit packet mechanics and preflight, and write-phase pitfalls (Decko attribute stripping, backslash-heavy math, direct MCP client writes).
-- See `references/wiki-editorial-packet-templates-and-write-gates.md` for general wiki-editorial triad mechanics: the packet/state directory shape and skeletons, CLI transport patterns for drafter/reviewer packets, the public-draft safety screen, the `+AI` proposal convention, repo/card/transcript triangulation, and the read-only-first/write-gate split for handoffs that combine research with mutating publication.
-- See `references/magi-archive-workshop-readiness-program-coordination.md` for reframing a wiki polish request as an umbrella public-readiness program (backup gate, load/code-port/content/UI/docs/workshop-card tracks), cross-track result synthesis, integrating user decisions back into active docs without touching historical artifacts, and the ruling-ledger indexing pattern for filing/mirroring a card without ratifying it.
-- See `references/gaia-di-schema-and-harness-reconciliation.md` for protobuf/game-harness reconciliation: branch schema drift, `PlayerState` vs `PlayerStateInGame`-style lookalikes, replay privacy/MDP-vs-POMDP boundaries, legal-action oracle completeness, the adapter-boundary/schema-pin/replay-gate implementation blueprint, the schema-repin workflow after upstream advances, the engine move-oracle adapter mapping pattern, PR-lifecycle re-anchoring, and G1/G4 acceptance shapes.
-- See `references/deck-pitch-drafting-and-convergence-gates.md` for investor-deck triad mechanics: minimal packet contents, drift control against locked slide structure, after-assembly design gates, financial-model read-only triad gates, narration source-freeze and partial ratification, read-aloud convergence and no-verdict gates, PPTX deck-fork comparison with contact sheets, and distribution-slide message-architecture resets.
-- See `references/creative-strategy-voice-calibration-and-decision-comparison.md` for comparing creative/strategy options before deciding (eligibility-column rankings, record-gap handling), founder-voice calibration and verbatim-only narration restoration, and the game-design taxonomy/conceptual-refinement triad pattern (trust hierarchy, charge-vs-heat vocabulary discipline).
-- See `references/commercial-documents-triad-drafting-patterns.md` for contract/SOW drafting triad mechanics (commercial-instruction fidelity, promotional-use/IP clauses, acceptance-criteria pitfalls, counterparty-redline review, companion-spec alignment) and financial-workbook/Excel modeling lessons (version-don't-mutate, input/derived cell separation, Excel COM vs `openpyxl` caveats).
-- See `references/gm-campaign-session-planning-and-review.md` for the tabletop GM session-planning triad pattern, post-session plan-vs-log review-prep discipline, and the Butterfly Galaxii Session 18 case study (carry-forward-as-contract, overload cuts by session function, culture-grounded NPC naming, sensitive-content handling).
-- See `references/herolab-pf1e-staged-modding-and-mechanics.md` for Hero Lab PF1e staged data-file modding: external-compile-oracle workflow discipline, safe first mechanics slices with precedent-backed idioms, Configure-as-selection-surface vs resources-as-ledger architecture, bootstrap `containerreq` phase/priority pitfalls, catalog-first expansion before mechanics, chooser-based mechanics, and adjacent-subsystem integration risk.
-- See `references/qcellect-rag-implementation-pattern.md` for a contract-to-implementation triad pattern: committing aligned governing docs before implementation, narrow post-contract implementation slices, and a RAG answer-contract/grounding/smoke-harness/hybrid-retrieval implementation sequence.
-- See `references/large-media-asset-catalog-triad-pattern.md` for a large local media/VTT asset-catalog triad pattern: the stat-only-first/reconcile/gated-byte-read phase sequence, disjoint catalog-output-root and Windows reparse/last-access safety, one-to-one metadata-matching discipline, and re-scoping to a remote-upload decision.
+- `references/wiki-card-family-review.md` — reviewing and publishing wiki card families: loop shape,
+  source passes, exact-edit packets, write/read-back pitfalls, cluster factory, umbrella programs.
+- `references/deck-creative-and-gm-review.md` — decks, narration, voice calibration, option ranking,
+  game-design vocabulary work, GM session planning and post-session review.
+- `references/contracts-workbooks-and-rag-review.md` — contract/SOW review challenges, workbook update
+  gates, contract-to-implementation (RAG) slices and data-provenance gates.
+- `references/unity-and-simulation-review.md` — Unity simulation tuning, relay/TestRunner evidence, UI
+  visual review, interaction-feel harnesses, rules-engine slices.
+- `references/code-slice-schema-and-mod-review.md` — protobuf/harness schema reconciliation, DI transport
+  seams, Hero Lab/embedded-DSL mods, large media catalog pipelines.
+- `references/hermes-fork-and-live-ops-review.md` — Hermes-fork architecture/implementation review and
+  live-ops change review (deploys, restarts, env grants, hardware RC).
+- `references/git-pr-and-ci-hygiene.md` — packaging and closing code slices: worktree/WIP triage, PR
+  scope, commits under consent gates, CI classification, fork visibility.
+- `references/load-harness-review.md` — reviewing a load/capacity test: production refusal in the
+  harness, status classes, raw samples, rate-limit attribution, reviewer questions.

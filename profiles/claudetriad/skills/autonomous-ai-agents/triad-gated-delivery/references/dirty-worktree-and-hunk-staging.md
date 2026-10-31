@@ -19,6 +19,26 @@ When the dirty tree contains valuable work that must not be disturbed, don't jus
 2. Do all of your own work in a new worktree branched from the approved base, or via hunk-only staging (below) in place. Never run `git add -A`, `git add .`, `git commit -a`, `git stash`, `git reset`, `git clean`, `git checkout --`, `git rebase`, or `git merge` against the occupied tree.
 3. At each checkpoint, recompute the manifest against the original checkout and report byte-identity (hashes still match) plus an unchanged status-list.
 
+## Staging exact paths and ignored directories
+
+Stage only the reviewed implementation/test/docs paths, never `git add .`/`-A` in a dirty tree. Exclude known unrelated binaries, generated artifacts, local settings, secrets, LFS/image dirt, and anything the user declared out of the package. Don't include a path merely because it is already tracked. For large packages, write a manifest of approved paths and stage from it:
+
+```bash
+git add path/to/file1 path/to/doc.md
+# or: git add -A --pathspec-from-file=approved-stage-manifest.txt
+git diff --cached --name-status   # assert no excluded or ignored-directory prefixes
+```
+
+An ignored directory is a packaging boundary, but git still stages tracked files inside it. Inventory it from both sides before staging, then exclude both tracked and untracked changes there unless the user put that directory in the package:
+
+```bash
+git check-ignore -v <candidate-path>
+git diff --name-only -- <ignored-dir>/
+git ls-files --others --exclude-standard -- <ignored-dir>/
+```
+
+If documentation inside an ignored directory should ship, move or summarize it into a non-ignored docs path first. After committing, check the commit with `git show --name-status --format='%H%n%s%n%b'`.
+
 ## Staging only the approved hunks
 
 Never `git add <path>` when the approved change shares a file with unrelated dirty content — that stages the unrelated WIP too. Instead, use one of:
