@@ -8,9 +8,10 @@ or crossing a compaction or workdir boundary. Reviewer transport mechanics live 
 
 ## Approval scope in one place
 
-- A plain go-ahead ("continue", "yes", picking an option) authorizes what the recommendation
-  described; no phrase, hash, or echo-back. Local work (implementation, exact-path staging, local
-  commits, checkpoint/state/ledger files) and read-only checks need no approval.
+- A plain go-ahead resumes the stated authorized scope; require no phrase, hash or echo-back.
+  It does not expand scope, accept a design or ratify every proposed omission. Perform reversible
+  implementation and reads within scope; honor staging/commit restrictions and never infer commit
+  permission from edit permission.
 - Ask one plain yes/no with a recommendation only at real boundaries (push/merge to shared branches,
   deploy/restart/prod, public wiki writes, destructive steps, credentials, money, genuine tradeoffs)
   and only when the go-ahead already given did not describe that step.
@@ -90,6 +91,11 @@ or crossing a compaction or workdir boundary. Reviewer transport mechanics live 
   stage as done.
 - Label proof modes honestly: composition-only proofs separately from true end-to-end smokes;
   Editor-simulated separately from device proof; visual/layout evidence separately from rules-path proof.
+  For workflow changes, prompt export proves instruction injection and hypothetical answers prove
+  scenario reasoning—not operational delivery. Prove delivery with a real bounded artifact and actual
+  tool execution; prove steering with genuine owner messages while actionable work remains. Never
+  manufacture continue/pause messages, infer a child's injected prompt from dispatch arguments, or
+  claim stop behavior from a pause arriving after completion. Report unexercised behavior as partial.
   Never say CI passed, tests passed, or a deploy ran unless the output shows it.
 - For validation harnesses, classify each check as real-source execution, source inspection, synthetic-record
   handling, or specification invariant; synthetic inputs prove harness behavior, not the source system.
@@ -103,11 +109,13 @@ or crossing a compaction or workdir boundary. Reviewer transport mechanics live 
 
 ## Review bundles and closure after code changes
 
-- A concrete `changes_required` (typically Codex) controls even if the other reviewer approved; Claude
-  resolves it autonomously, no user stop. After the fix: rerun Hermes verification, refresh the diff
-  bundle, route a focused closure review on only the blockers and regression risk, then ask Claude for
-  the final resolution once closure is nonblocking. Never deliver a closeout while any reviewer still
-  shows `changes_required`.
+- Route concrete `changes_required` findings to Claude for an evidence-based disposition even if the
+  other reviewer approved; do not turn the verdict label into independent delivery authority. Match
+  review depth to the owner's current lifecycle phase and action. For an exploratory prototype, Claude
+  may deliver the authorized slice with disclosed disagreement; explicit informed owner acceptance is
+  not re-gated absent material new evidence. For a fix Claude accepts, verify the changed behavior,
+  refresh the diff and request focused review of the semantic delta rather than another full audit.
+  Report unresolved risks honestly and preserve credential, irreversible-action and scope boundaries.
 - Refresh any full diff bundle after a post-review fix before using it as archival or closure context;
   Codex may approve current source while flagging the stale bundle as process debt. Include untracked
   files explicitly:
@@ -121,9 +129,13 @@ or crossing a compaction or workdir boundary. Reviewer transport mechanics live 
   Then grep for the exact fix markers the blocker required before claiming the bundle is current.
 - A packet change after review needs a narrow delta confirm-review (changed excerpt + new hash), not a
   full re-review; unchanged artifacts are not re-verified.
-- A reviewer-requested comment/doc correction is a new final delta: smallest edit, rerun the affected
-  test/lint/diff-check subset, re-route to at least the reviewer that blocked. When fixing an overbroad
-  comment or invariant, search helper-level docs nearby for the same phrase.
+- For a reviewer-requested comment/doc correction, make the smallest edit and compare the tested
+  snapshot with the final diff. Verify that the delta changes no executable behavior; retain the original
+  test results with their actual pre-edit scope rather than rerunning passing groups for presentation.
+  Run only a relevant documentary/static check when needed. Re-route a changed guarantee or unresolved
+  semantic claim narrowly to Claude and the concerned reviewer; a proved wording-only correction does
+  not automatically require another review round. When fixing an overbroad invariant, search nearby
+  helper docs for the same claim.
 - Resolve meaningful `approve_with_notes`: if a note exposes ambiguity a small clarification would
   remove, route a narrow Claude revision plus quick closure review so the file the user receives is the
   file reviewers approved. Claude authors the final status; Hermes relays it.
@@ -235,6 +247,8 @@ Pattern:
   If a parent coordinator will reconcile, write a section-local parent-return snippet and leave parent
   dashboards/section-return folders untouched unless the user explicitly asked to edit them.
 - Update state and have Claude author the next-slice menu.
+- Classify holds before presenting a decision queue: genuine user policy/tradeoff, coordinator scope or test-slot ruling, retrievable evidence, or already-authorized action. Do not promote a worker's pause-lift or test-authoring request into a new user approval gate; authoring and execution are separate scopes. Resolve coordinator bookkeeping locally, retrieve available evidence, and ask only genuine user choices. Accepting named policy recommendations resolves those choices only, not deployment or unrelated holds.
+- Preserve acceptance granularity: a verified draft correction closes its documentary finding only; targeted red-to-green tests establish the covered regression slice, not the whole track. Keep draft acceptance, design soundness, reviewer coverage and deployment readiness separate so a green slice cannot erase held acceptance criteria.
 
 ## Full-fidelity relay: summaries are indexes, never authority
 
@@ -288,11 +302,13 @@ optimizing from the summary reverses an approved change.
   exact boundary (push, deploy, manual evidence only the user can produce such as a Unity TestRunner
   export), and the recommendation plus options in plain chat text, not only in a choice widget. Resume
   immediately with a narrow packet once they answer. Local commits and closure docs are not pause points.
-- **Heartbeats during long read-only work:** a status check is not an interruption. Answer "Active,
-  not stuck", phase done, what's running, next step; resume. On source-heavy passes send a short
-  heartbeat per major phase (sources read, live cards read, lead checkpoint back, reviewers back) and
-  say "no writes have happened" when true. Heartbeats are transport notes, not conclusions; the fix
-  for a silent-looking session is visible progress, not skipping safety reads.
+- **Heartbeats during long work:** require delegated executors to return intermediate results at major
+  phases, including implementation and deployment, rather than withholding status until final completion.
+  Do not leave the user watching an hour of silent execution. Report the latest verified stage, current
+  activity, remaining acceptance criteria, and any actual approval gate. A status request is not an
+  interruption: obtain a bounded read-only snapshot without launching a competing writer, then resume.
+  Prefer completion notifications and bounded checks over fixed multi-minute supervisory sleeps.
+  Heartbeats are transport notes, not acceptance; visible progress must not replace safety checks.
 
 ## Planning pivot from live/deadline to recorded/async
 

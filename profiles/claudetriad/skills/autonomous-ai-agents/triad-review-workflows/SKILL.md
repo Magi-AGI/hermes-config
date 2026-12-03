@@ -48,11 +48,10 @@ asks for it:
   packet history sent to reviewers unless a live blocker depends on it.
 - Reviewers get the product artifact + diff + the focused open blockers, in their persistent threads.
 - Batch `approve_with_notes` items into one closure pass; don't open a round per nonblocking note.
-- After two `changes_required` rounds on the same artifact, stop and ask whether the problem is scope
-  or architecture rather than forcing a third technical round **when** the blockers imply a product,
-  architecture or authorization choice. For reversible text-only decision packets, keep iterating without
-  a user stop when the next blocker is narrow, reviewer-stated, and mechanically patchable; the stop point
-  remains the first real choice, external write, execution request, or implementation authorization.
+- Use one advisory review pass per exploration increment: check owner-goal fit, excess complexity and
+  concrete failures; Claude fixes, rebuts or defers. After intended behavior is stable, or on explicit
+  request, search exhaustively and rank defects. Don't silently promote lifecycle phases. Repeated blockers
+  or no inspectable progress trigger simplification, not more rounds. Ask only for a genuine owner choice.
 - Escalate to the detailed-packet ("classic") loop only for production/admin actions, destructive
   writes, live deploys, novel workflow machinery, reviewer complaints about missing context, unreadable
   handles, or when the user asks for a fuller audit trail. Escalation is scoped to the artifact that
@@ -77,8 +76,8 @@ asks for it:
   into) one scene, beat, section or slide at a time, packet Claude for only that unit, relay it, and
   don't draft later units or add reviewers unless asked. For a fast table pass, ask for compact scene
   cards or menus, not a script (`references/deck-creative-and-gm-review.md`, GM session planning).
-- **Code or files with objective tests:** Claude may stay heads-down until there is a testable version,
-  a failing/blocking verification, or a real product/design decision. Hermes verifies the reported tests.
+- **Code:** show a minimal runnable slice early; spikes count for demonstrated behavior. Verify recipient
+  usefulness, not just tests. Continue small reversible changes; silence is not acceptance.
 - Known-dead lanes: if agy is already blocked (quota, resource guard, repeated transport failure) or
   the user pre-waived it, save the raw error and conversation ID and record `waived/no_verdict`
   immediately under the standing waiver instead of spending a long reviewer attempt. Use the
@@ -86,9 +85,8 @@ asks for it:
 
 ## When the loop stops for the user
 
-The loop runs autonomously: Claude proposes, reviewers challenge, Claude resolves, repeat until clear,
-then implement or write. Reviewer clearance is the exit condition, not a cue to ask the user. Stop only
-when:
+Run autonomously within scope. Exploration reviews advise Claude; unanimous clearance is not the exit
+condition. Apply audit/delivery closure only to the phase/action requested. Stop only when:
 
 - the action is irreversible or wide-blast-radius (production action, push/merge to a shared branch,
   destructive write) or an external write with real-world visibility (public wiki card, contract sent
@@ -154,6 +152,10 @@ never to paste `hermes handoff show` stdout are in `persistent-agent-triad`.)
 
 - Separate characterization tests from requirement-conformance tests before reporting results. An assertion that confirms a known undesirable behavior can pass while the requirement fails; label each scenario's oracle (approved requirement, proposed invariant, or implementation formula) and report its architectural verdict separately from the green test count. Count explicit assertions separately from imports/setup expressions, because successful unit outputs can include both. For interpreters that can exit zero with failed imports or unreduced terms, require a functional value probe and negative controls; if evaluation halts at the first error, verify reached-expression counts so truncated execution cannot look like a complete pass.
 
+- When narrowing a reviewed API, preserve historical counterexample harnesses and classify each changed outcome as same, intentionally stricter, retired implementation detail, or broken. Add a current-contract harness instead of rewriting old evidence to look green. Retire mutation targets only with explicit reasons; count non-matching edits as not applied, never caught, and fail the mutation gate if an expected edit does not apply.
+- For schema reconciliation, compare semantic obligations field by field, not matching names. Classify reuse, adapter, separate concept, missing information and owner policy; refuse translations that discard context, authority or evidence lineage. Existing locked records in a deliberately separate track do not automatically authorize shared writes, canon promotion or truth-value conversion.
+- Test universal adapter guarantees against a mechanically enumerated registry, not a hand-picked subset. Inject unexpected fields into every adapter and verify computed drop receipts; a hardcoded three-of-four test can falsely certify that all lossy translations are reported.
+- For private publication packets, distinguish a private endpoint from verified target-card readership. Unknown inherited/card ACLs remain an explicit publication gate; never infer the intended audience from a hostname or authenticated access. Distinguish a pre-write timestamp/hash check from atomic compare-and-swap: without conditional-write support, document the remaining race instead of claiming concurrent-edit protection is atomic.
 - For defensive security/audit packets, bind every finding to the audited commit and separate **repository risk** from **deployed exposure**. Before calling anything production-exposed, verify the serving path read-only (service unit -> working directory -> remote/HEAD -> flag names) and record when the deployed tree is a different remote, detached head, dirty worktree, or older commit; otherwise mark deployed-impact claims conditional.
 - Phrase exposed credential findings as evidence, not liveness proof: use `live-format credential material; operational validity untested` unless the owner confirms current use or a strictly authorized read-only prod check proves the application loads it. Never test provider keys from an audit.
 - When comparing an external assurance report, first bind its audited SHA and re-pin citations before merging findings; commits between the report SHA and current target can invalidate line numbers, mechanisms, and severity.
@@ -185,11 +187,11 @@ drifting them.
 
 ## Handling verdicts
 
-- **Keep verdict scope attached to its primary text.** Before promoting a child summary to closure, read the controlling reviewer output and adjudication for the exact artifact revision; an evidence-honesty audit or documentation-note `closed` does not clear code blockers or deferred tracks. Report these statuses separately, because a narrower passing audit can otherwise be mistaken for overall approval.
-- **`changes_required` is controlling** even when the other reviewer approves; don't average verdicts.
-  Verify load-bearing reviewer claims directly, route the notes back to Claude for a resolution that
-  addresses or explicitly disagrees with each issue, then run a narrow closure review. No consensus
-  summary goes to the user until controlling issues are resolved or genuinely need the user.
+- **Verify verdict and scope.** Read the final `agent_message` of a completed turn or `-o` file for the exact revision. Exit zero or stdout grep may match quoted old verdicts, not approval. Detect format, not `.json` suffix. Passing audits do not close code blockers or deferred tracks; report scopes separately.
+- **Disposition by phase.** In exploration, Claude fixes, rebuts or defers advice; require concrete
+  failure evidence, the smallest fix and why it must precede feedback. Defer speculative concerns. In audits,
+  resolve required blockers. Re-anchor on owner requirements, exclusions and withdrawals each pass; don't
+  reopen settled items without new evidence. `No blockers` is valid; disagreement is not consensus.
 - **Mechanical repair tails close by anchor/diff, not another full external gate.** When valid reviewer
   lanes have already found blockers on a byte-bound artifact and the next revision only applies their
   named mechanical fixes (stale labels, ledger/index rows, formatting, line locators, score-invariant
@@ -292,6 +294,7 @@ the invariant needs a shared epoch/liveness model across the subsystem, not anot
 
 - For multi-meeting transcript audits, key every citation by meeting, speaker and sentence-start timestamp before generating evidence windows; time offsets recur across meetings, so timestamp-only extraction can silently attach the wrong source. Verify reviewer quotes against the raw bodies, not merely generated windows, and reject quotations absent from the source even when a reviewer supplies precise-looking anchors.
 - Before classifying transcript advice or assent, read the surrounding exchange and preserve its hedge, object and scope. Distinguish a question never asked from one asked but unresolved; do not extend agreement to an adjacent proposal or turn a requirement to prove demand into evidence that demand exists. Keep an uncertain referent unresolved rather than creating a user commitment from inference.
+- Audit owner-policy provenance before dispatching reviewers: bind every claimed user constraint, rejection or settled choice to the user's actual message or a demonstrably owner-ratified source. Keep agent-authored cards, checkpoints and packet summaries labelled as proposals even when they describe owner decisions; `unratified` is not `rejected`, and assent to a direction does not settle adjacent schema choices. Ask reviewers to challenge the packet's constraint ledger itself, not merely assess the artifact under its assumptions, because repeated reviewer agreement can otherwise launder an invented premise into apparent authority. If a false premise is found, trace and correct its dependent rationale, launchers and verdict-scope claims; retain independently supported code findings without treating prior approvals as validation of the fabricated policy.
 
 - For next-phase plan/handoff artifacts that connect existing workstreams or lanes, start with a bounded current-file research pass before drafting: repo docs, evidence dirs, current checkpoints and source files that the receiving lane can read, not prior chat/session history unless explicitly authorized. Build a source ledger of already-settled decisions versus genuinely open questions, then route the byte-bound proposal through Codex+Gemini before calling it reviewed or asking for implementation authorization.
 - Separate public-facing text from internal provenance notes. Cite commit SHA + path + line anchors.
@@ -335,6 +338,9 @@ or `chat_history_lookup`:
 
 ## Host pitfalls
 
+- **Reuse a verified reviewer launcher instead of reconstructing flags at each handoff.** Keep the exact successful invocation in the workstream's transport artifact and give that path to successor workers. Diagnose stderr before retrying. For `agy`, check the installed help: `--sandbox` is a boolean, and a previously working plan-mode invocation uses `--mode plan --sandbox --output-format json --print-timeout 900s -p=...`; do not substitute guessed `--timeout`, `--prompt`, `--print`, or effort flags. For Codex scratch reviews outside a trusted repository, preserve `--skip-git-repo-check` and explicit read-only configuration. Treat these examples as version-sensitive, not permanent CLI guarantees.
+- **Scope source-absence claims to searched refs and formats.** A default-branch or local-clone search cannot establish that an artifact is absent upstream: inspect relevant unmerged branches and cited sibling paths before treating a paper's implementation reference as nonexistent. Keep a missing runtime dependency distinct from an absent artifact, and prove load failure with a functional probe rather than exit status alone.
+
 - **Keep re-verification from mutating reviewed evidence.** Before rerunning a verifier against a frozen or review-pinned bundle, inspect its result, log and cache destinations; an offline verifier can still overwrite its own prior evidence. If it writes into the bound tree, run it on a scratch copy or use a verified output directory outside that tree. Save fresh results separately and compare every review-pinned path against its original hash afterward, not only the ZIP hashes; a passing rerun does not establish preservation.
 - **Preserve byte-bound artifacts with binary I/O.** Text-mode reads and writes can translate line
   endings differently across platforms, invalidating reviewed hashes and offsets or masking LF-only
@@ -357,11 +363,11 @@ or `chat_history_lookup`:
 
 Each domain file holds the review-specific pitfalls; generic craft lives in the named domain skill.
 
-- **Wiki cards (Hyperon Wiki, Magi Archive):** one card family at a time; source pass before settling a
-  Primer/Deep Dive outline; exact `old_string`/`new_string` packets machine-checked against the raw card
-  (one match each, exact encoding); one plain go-ahead per family for the public write; read back raw and
-  rendered after writing. Read `references/wiki-card-family-review.md`; craft in
-  `wiki-source-triangulation`, publication checks in `wiki-publication-verification`.
+- **Wiki cards:** gate protected cards on body hashes, recorded field/history changes and ACLs, not
+  `updated_at`: Decko can restamp related cards without content actions. Zero recorded actions is not
+  hash-proven body preservation; timestamp movement alone does not block an authorized reversible local
+  write. Recipe: `references/wiki-card-family-review.md`; drafting: `wiki-source-triangulation`;
+  apply/readback: `wiki-publication-verification`.
 - **Decks, creative strategy, game design, GM sessions:** protect locked slide structure; paste the
   actual text for voice decisions; classify every number before it reaches deck copy; add the Claude
   Design lane for visible artifacts; compare options with a ranked recommendation and leave the pick to

@@ -54,6 +54,19 @@ Known tool names include:
 - Prefer Firefox/browser-control over Chrome for Lake.
 - Keep `--allowedTools` as narrow as possible; never use broad MCP/tool grants for convenience.
 
+## Routing priority
+
+- When a task needs a real browser — a logged-in session, a page the user already has open, or live site
+  interaction — route it through this lane first. Hermes' own generic browser tool drives a separate
+  agent-owned browser that cannot see Lake's logged-in Firefox state, so it returns blank/signed-out
+  pages and tempts a redundant login.
+- Use the existing user-scoped registration. Check `claude mcp list` for server status; do not print `claude mcp get` output or configuration files into a transcript, because they can include extension secrets. A connected server is not proof of an attached browser. With the user's authorization, call `get-list-of-open-tabs`, report only whether the intended origin was found, then check the requested signed-in control on that tab. Distinguish server startup, extension attachment and authenticated-page verification; do not infer a logout from a transport failure. See `persistent-agent-triad/references/windows-and-mcp-permissions.md` for per-run permissions.
+- Use `computer_use` desktop control only when this lane genuinely cannot serve the need (e.g. the MCP
+  exposes no screenshot tool, or a verified gate failure can't be cleared), and say which gate failed.
+- Never drive a fresh login or re-auth to work around a lane choice; use the session already open, or ask.
+- The advantage asserted here is session identity (Lake's real Firefox profile), not a general reliability
+  or auth guarantee. Other browser MCPs may have entirely different session and auth behavior.
+
 ## Retry behavior
 
 The first call after server start can fail with `WebSocket is not open` while the extension reconnects. Retry a few times with about 20 seconds between attempts before declaring failure. The server defaults to port `8089` and walks upward if occupied.

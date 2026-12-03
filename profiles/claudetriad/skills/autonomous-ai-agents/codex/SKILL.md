@@ -78,7 +78,7 @@ Observed on Codex CLI 0.141.0 (2026-06):
 | `exec "prompt"` | One-shot execution, exits when done |
 | `exec resume <session-id> "prompt"` / `exec resume --last "prompt"` | Resume a persisted non-interactive session |
 | `resume [SESSION_ID] [PROMPT]` / `resume --last` | Resume an interactive session |
-| `-s, --sandbox read-only|workspace-write|danger-full-access` | Select sandbox policy for `codex exec`; **not accepted by `codex exec resume` in 0.141.0 — for resumed read-only review use `--config 'sandbox_mode="read-only"'` before the session id/prompt args. |
+| `-s, --sandbox read-only|workspace-write|danger-full-access` | Select sandbox policy for `codex exec`; **not accepted by `codex exec resume` in 0.141.0-0.167.0 — for resumed read-only review use `--config 'sandbox_mode="read-only"'` before the session id/prompt args. |
 | `--skip-git-repo-check` | Allow `codex exec` outside a git repository |
 | `--json` | Emit JSONL events from `codex exec` |
 | `-o, --output-last-message <FILE>` | Write the final answer to a file |
@@ -159,3 +159,15 @@ terminal(command="gh pr comment 86 --body '<review>'", workdir="~/project")
 6. **Background for long tasks** — use `background=true` and monitor with `process` tool
 7. **Don't interfere** — monitor with `poll`/`log`, be patient with long-running tasks
 8. **Parallel is fine** — run multiple Codex processes at once for batch work
+9. **Verified resumed read-only reviewer invocation (0.167.0, Windows/Git Bash, no PTY):**
+   `codex exec resume --config 'sandbox_mode="read-only"' --json -o "$OUT" "$SESSION_ID" - < "$PACKET"`.
+   Confirm resume really attached by checking the raw log's first event is
+   `{"type":"thread.started","thread_id":"<your session id>"}`; a mismatch means a fresh thread.
+   `item.completed` events of `"type":"error"` naming ignored `~/.codex/config.toml` keys are benign
+   config-typo warnings, not review failures — require `turn.completed` plus a nonempty `-o` file
+   before classifying the run.
+10. **For an untracked-file review, build a real diff base against an empty file, not `/dev/null`.**
+   Under MSYS, `git diff --no-index -- /dev/null <file>` fails with
+   `Could not access '/dev/null/<basename>'`, and a `/tmp`-based empty file fails too. Create the
+   empty base under the native scratch path (`$LOCALAPPDATA/.../cache/scratch/...`) and pass that.
+   Plain `git diff` shows untracked work as nothing, so reviewers would otherwise see an empty diff.

@@ -270,8 +270,9 @@ Final report: success/failure, exact runner output, cleanup status, verification
    marked addendum section/subcard through the same flow.
 
 Post-write: cards read back with expected type/status; TOC has only the intended additions; protected
-cards keep prior `updated_at`/status; later-task card absent; lanes not run before a stop point are
-`no_verdict`.
+cards retain their pinned body bytes, types, access rules and intended status; later-task card absent;
+lanes not run before a stop point are `no_verdict`. Classify `updated_at` movement separately: a Decko
+restamp is not by itself a content change or a blocker for an authorized reversible local edit.
 
 ## Write-phase and read-back pitfalls a reviewer must force
 
@@ -296,8 +297,12 @@ lessons that recurred.
 - **Idempotent, shape-tolerant apply scripts**: normalize response shapes (a `type` that is sometimes
   a string, sometimes a hash) before writing so a rerun continues from live state; fix a post-write
   regression with a small bounded script, not a rerun of the large multi-card apply.
-- **Sibling timestamps catch broad writes**: cards meant to stay unchanged must keep their old
-  `updated_at` while changed cards get fresh ones; protected cards keep prior status.
+- **Sibling timestamps are observations, not preservation gates.** Compare protected sibling body hashes,
+  types, access rules and status with their baselines, then inspect recorded field changes in the bounded
+  write window. Decko callbacks can restamp `updated_at` without a content action. Label reference-reindex
+  causation as inferred unless traced, and distinguish zero additional recorded content actions from
+  proven byte-preservation of every restamped card; only baselined bodies support the latter claim.
+  Apply/readback mechanics: `wiki-publication-verification`.
 - **Closeout target-identity audit.** Don't relay Claude's closeout just because implementation and
   verification are green: compare every card identity in the prose against verifier evidence (full
   compound path vs empty part card sharing the short label vs out-of-scope `+AI`/proposal child; ID,

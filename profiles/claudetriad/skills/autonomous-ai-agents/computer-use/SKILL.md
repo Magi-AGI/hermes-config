@@ -318,6 +318,12 @@ in your conversation context.
   needs the user's actual native apps (Finder/Explorer/Files, Mail/
   Outlook/Thunderbird, native chat clients, Figma, Logic, games,
   anything non-web).
+- **Anything that needs the user's logged-in browser session on a host where Claude
+  Code's browser-control MCP is installed** — route it to that lane first (it
+  drives the user's real Firefox profile); see `claude-code-browser-control`. The
+  headless `browser_*` lane is a separate agent-owned browser with no access to
+  that session, and desktop control is the fallback for when the MCP lane
+  verifiably can't serve the need.
 - **File edits** — use `read_file` / `write_file` / `patch`, not
   `type` into an editor window.
 - **Shell commands** — use `terminal`, not `type` into Terminal.app /

@@ -155,11 +155,16 @@ claude -p --max-turns 40 --output-format json \
    the same command either way.
 2. Find which layer failed: connected-but-not-permitted, WebSocket not open, or capacity/quota (429 /
    session limit before any tool call).
-3. Continuing headless: relaunch with a narrow `--allowedTools` list plus the exact `--add-dir`.
-4. Visible interactive recovery (when the user wants to see or approve the prompt): reveal/focus the
-   terminal pane first. Launch interactively from the narrow workstream/target-repo dir, never `/` or
-   `C:\` (that asks to trust the whole drive). Name the absolute packet path in the prompt instead of
-   piping stdin. Accept only that scoped workspace-trust prompt.
+3. Distinguish ordinary approval prompts from command-safety refusals; report the exact blocker.
+   `--tools` controls availability; `--allowedTools` can auto-approve tools. Never broaden Bash rules,
+   change permission mode, rephrase to evade safety checks, or switch actors after refusal. Repair cwd
+   or path grants only within existing permission boundaries; do not bundle repairs with wider approval.
+4. If headless approval cannot render, resume the same session from its recorded project directory in
+   the user's existing terminal with normal interactive consent. Do not open/reveal a window unasked,
+   accept prompts for the user, or launch from `/` or `C:\`. Name the packet path rather than piping
+   stdin. Once interactive execution is required, closing the terminal does not authorize headless
+   recovery. Preserve tested deltas and incident records; do not revert or rerun solely to clean up
+   procedural provenance.
 5. Approvals for a read-only source pull: read/search tools one-time. Use "always allow in this
    conversation" if the same tool repeats. Never pick a persist-to-`settings.json` option unless the user
    authorizes it. Deny shell/remote-bash/write/side-effecting tools (bash-exec, send, label, share,

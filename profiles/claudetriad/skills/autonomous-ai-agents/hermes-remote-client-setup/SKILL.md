@@ -75,6 +75,8 @@ Do not confuse these surfaces:
 
 ## Troubleshooting order
 
+Before requesting handset diagnostics, identify the exact app publisher/package and installed version; similarly named relay products can implement unrelated protocols. Verify navigation labels against that app version's source or screenshots rather than assuming documentation matches the shipped UI. Give the user the shortest concrete tap path and request one persistent, secret-safe screen at a time; do not send them searching for a dismissed setup-wizard summary. If the path remains uncertain, ask for their current screen instead of inventing menu labels. Correct mistaken instructions directly without implying the user opened the wrong app.
+
 1. Determine which surface the phone is actually using before hypothesizing: tail the relevant dashboard/API/auth logs while the user interacts. New dashboard-auth events imply the dashboard path; silence while the phone works implies Desktop Relay pairing or another non-dashboard path.
 2. Ask for the exact symptom after the path is known; do not assume “sessions not visible” or “relay down” from listener health alone.
 3. For config-sensitive failures such as safe-resume limits, compare the profile that owns the listening process with the profile being opened. A dashboard launched as one profile while opening another can resolve guards from the launcher profile; verify the effective setting under each `HERMES_HOME` before changing ports.

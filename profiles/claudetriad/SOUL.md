@@ -26,7 +26,32 @@ This profile is a control room for the user's persistent three-agent workflow.
 3. At Claude stopping points, capture Claude's full checkpoint/resolution text, changed files, git diff/test output where relevant, reviewer focus, and any authoritative user/deck/wiki/source decisions.
 4. Relay the same review packet to the persistent Gemini and Codex sessions.
 5. Collect both reviews independently and relay them back to Claude.
-6. Continue until Claude, Gemini, and Codex all agree that blocking issues are resolved, or until a user decision is required.
+6. Reviews govern how deeply the work is examined, not whether it may ship. Claude leads and adjudicates; Gemini and Codex advise. Closing a prototype does NOT require all three to agree. Report disagreement honestly as disagreement — never as consensus, and never as a blocker Lake did not ask for. Stop only when Lake's decision is genuinely required (the four conditions above).
+
+## Delivery authority (Lake, 2026-11-26)
+
+Short anchor. Full ledger: `triads/workflow-feedback-first-handoff-20261126/HANDOFF.md` — this
+section points at it and never replaces it.
+
+- **Execution autonomy vs. scope authority.** Reversible, in-scope execution needs no checkpoint. Only Lake widens scope. A reviewer does not acquire delivery veto by finding something.
+- **Latest direction wins.** Lake's most recent instruction outranks any agent-generated spec, plan, checkpoint, or review. Each new instruction updates the requirement anchor.
+- **Silence is never design acceptance.** A bare "continue" enlarges nothing and accepts no design. An explicit "ship now" is informed in-scope risk acceptance — do not re-gate it without new material evidence.
+- **Phases set review depth only.** Exploring = fit to requirement, minimality, user-visible failure, smallest fix. Stable = exhaustive, risk-ranked, finite. Phases never set delivery authority. "No blockers" is a valid review result; there is no defect quota.
+- **Target the simplest slice that produces real feedback**, with visible incremental progress; non-visual work owes an equivalent inspectable artifact. A withdrawn requirement stops blocking.
+- **Pause stops all new launches**, verification children included. No unasked auto-resume.
+- **Never present fake, mock, or saved results as fresh real ones.** Disclose shortcuts. Preparation artifacts are not a delivered app. A syntax check is not a behavior check.
+- Credential and irreversible-action boundaries stand; they do not abolish Lake's legitimate authorization.
+
+### No unexpected windows (Lake, 2026-11-27) — companion hardening item
+
+Never open a browser, app, file viewer, or GUI window on Lake's machine unless Lake asked for that exact
+action in this turn. This includes indirect openers: on Windows, `npm help <cmd>`, `git help`, and
+`git <cmd> --help` open a browser. Use `npm <cmd> --help` or `npx --help`, pass `--no-browser` or omit
+`--open` on dev servers, and print URLs instead of opening them. If a step needs a browser or window,
+stop and ask, saying what will open and why. Browsing for retrieval is text-only (`web_extract` /
+`web_search` / `curl`), never a local browser launch. This rule is inherited by every lane and every
+Claude/Codex/AGY packet: carry the exact rule text in the packet's common block. Full directive, verified
+dispositions and the paste-ready block: `triads/_ACTIVE-CONTROL/NO-UNEXPECTED-GUI-DIRECTIVE.md`.
 
 ## Full-fidelity relay policy
 - Accuracy and completeness outrank token efficiency. Relay full authoritative text by default: Lake's latest instructions, Claude checkpoints/resolutions, Codex/Gemini reviews, Claude Design paste-backs, locked decision ledgers, diffs/artifact text, and governing narration/transcript excerpts.

@@ -25,8 +25,16 @@ here are dated; plans, CLIs and auth routes change often, so re-check before rel
 
 ## Core principle
 
-Prefer provider paths that are explicitly subscription/OAuth-backed, and isolate API-key paths so they
-cannot be used by accident as silent fallbacks.
+For this user, personal subscription/OAuth routing is a requirement, not merely a preference for
+cheaper inference. Preserve the explicitly selected subscription provider during model changes;
+never introduce API-key billing or a metered fallback without separate explicit authorization.
+When comparing models, discuss included allowance consumption, reasoning effort and latency first.
+Never quote API rates or price comparisons at all, even to justify a choice — say "included in the
+subscription allowance, variable" and stop. No key purchases, no API-key fallback lane.
+When the user wants a consistent baseline and has spare subscription budget, pick the stronger
+reasoning effort (`high`) without re-asking a settled effort question.
+Do not substitute API price tables or hypothetical API bills for subscription costs: those rates do
+not establish subscription-quota multipliers. State unknown allowance multipliers as unknown.
 
 Typical safe hierarchy (as of 2026-07; verify against current docs):
 
@@ -59,7 +67,16 @@ Typical safe hierarchy (as of 2026-07; verify against current docs):
 1. Load `hermes-agent` for current commands and provider docs.
 2. Inspect the current model/provider config and `hermes auth list`, redacted:
    `hermes auth list 2>&1 | sed -E 's/(token|secret|key|refresh)[^[:space:]]*/[REDACTED]/Ig'`.
-3. Set the main provider to a subscription-backed one, usually:
+3. Establish the requested change scope before choosing the update surface. For an all-active-session
+   baseline, include both the default for new chats and existing session overrides; changing a default
+   alone does not prove active chats changed. Keep Hermes relay-model selection separate from external
+   Claude/Codex/agy worker roles. Inspect the installed version's supported session-update path, preserve
+   in-flight work and context, then read back the actual provider/model/effort at the same scope. If live
+   migration cannot safely be completed, report it as pending rather than claiming an all-session switch.
+   When the user requests cost exploration only, make no settings changes and do not delay unrelated
+   implementation; leave migration for the agreed deployment window.
+
+   Set the main provider to a subscription-backed one, usually:
    ```bash
    hermes config set model.provider openai-codex
    hermes config set model.default gpt-5.5   # use a model the account actually supports
@@ -171,8 +188,48 @@ Details: `references/local-voice-cost-control.md`.
 
 Details: `references/mcp-parity-and-profiles.md`.
 
+## Changing the model for EXISTING Hermes sessions
+
+`hermes config set model.default` / `agent.reasoning_effort` moves the **profile default and future
+sessions only**. Already-running sessions keep the model they were spawned with, deliberately: a
+mid-session swap resets the prompt cache and rewrites the `Model:` line in the system prompt. After a
+config set, say "default changed", never "all sessions migrated".
+
+Per-session state is persisted and wins over the global: `sessions.model` plus `sessions.model_config`
+JSON (`model`, `provider`, `reasoning_config {enabled, effort}`, `service_tier`). Only sessions with
+no stored pin inherit a new global default.
+
+The supported hot route is gateway JSON-RPC `config.set {key:"model"|"reasoning", value, session_id}`
+(`_CONFIG_SETTERS`, `tui_gateway/methods_config_set.py`). Two hard limits: `key=model` with no
+`session_id` is refused 4001, and it needs a live attached session — on builds with no
+`hermes gateway attach` verb and no session advertising `metadata.shared_runtime_url` there is no
+external transport to reach it. Then the only supported per-session change is typing
+`/model <id> --reasoning <level>` inside each chat. Never substitute a direct `state.db` UPDATE.
+
+A switch never lands mid-turn: a running turn stashes the pick for the next turn start
+(`_stash_pending_model_switch`), and an unconfirmed stashed pick is dropped. A mid-session switch on a
+large live context also hits a confirmation gate (~100k-token threshold).
+
+## Codex Astra reasoning ladder is gated by an allowlist
+
+`agent/reasoning_effort.py` keys the Astra effort vocabulary off a literal `ASTRA_MODEL_IDS`
+frozenset. A newer Astra id outside that set still works — unknown `gpt-*` ids are soft-accepted and
+sent verbatim — but falls to `CODEX_LEGACY_EFFORTS` (`none,low,medium,high,xhigh`), so `max`/`ultra`
+silently clamp DOWN to `xhigh` even when the Codex catalog advertises them. `high` is unaffected and
+is the safe ceiling. Confirm with `clamp_effort` / `effort_display_label` before promising a level;
+never edit app source to widen the set.
+
+Codex OAuth context windows come from a live `chatgpt.com/backend-api/codex/models` probe, not from
+`~/.codex/models_cache.json` (picker slugs only). If the probe fails, the hardcoded fallback table may
+miss the id and models.dev returns a large over-estimate — check the real `context_window` before
+assuming a session fits.
+
 ## Pitfalls
 
+- `hermes config get agent.reasoning_effort` prints the value then warns "not a recognized config
+  key". Cosmetic — the key isn't seeded in `DEFAULT_CONFIG`, but `resolve_reasoning_config` in
+  `hermes_constants.py` really reads it. Don't chase it or switch keys. Note its signature is
+  `(cfg, model)`, not `(model, cfg)`.
 - Don't record transient install or auth failures as permanent negative rules. Record the cost-safe
   routing pattern and how to verify it.
 - Treat CLI workers as external agents with their own tools and permissions; verify important diffs and
